@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { BottomSheet } from '../../../shared/components/BottomSheet.jsx'
 import { useSearchParams } from 'react-router-dom'
 import {
   ClipboardList,
@@ -81,7 +81,7 @@ function getVisibleNav(role) {
         ? { ...item, children: visibleBusinessSubs }
         : item.key === 'account-management'
           ? { ...item, children: visibleAccountSubs }
-        : item
+          : item
     ))
 }
 
@@ -434,13 +434,6 @@ export default function SettingsPage() {
     }
   }, [activeKey, businessSub, expandedKey, firstVisibleBusinessSub, firstVisibleNavKey, pending.page, requestedSection, visibleBusinessSubs, visibleNav])
 
-  useEffect(() => {
-    document.body.style.overflow = mobileNavOpen ? 'hidden' : ''
-    return () => {
-      document.body.style.overflow = ''
-    }
-  }, [mobileNavOpen])
-
   const handleSelect = (key) => {
     setActiveKey(key)
     if (key === 'business-details' && !visibleBusinessSubs.some((item) => item.key === businessSub)) {
@@ -653,7 +646,7 @@ export default function SettingsPage() {
         </aside>
 
         <section
-          className="px-4 py-5 sm:px-8 sm:py-[30px]"
+          className="px-4 py-5 sm:px-8 sm:py-7.5 mb-7.5"
           style={{
             background: 'var(--color-surface)',
             borderRadius: '24px',
@@ -678,72 +671,35 @@ export default function SettingsPage() {
         </section>
       </div>
 
-      <AnimatePresence>
-        {mobileNavOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={closeMobileNav}
-              className="fixed inset-0 z-40 bg-black/45 lg:hidden"
-            />
-            <motion.aside
-              initial={{ x: '-100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
-              transition={{ type: 'spring', damping: 30, stiffness: 280 }}
-              className="fixed inset-y-0 left-0 z-50 w-[88vw] max-w-[360px] lg:hidden"
-              style={{
-                background: 'var(--color-surface)',
-                borderRight: '1px solid var(--color-border)',
-                boxShadow: '0 24px 60px rgba(0,0,0,0.18)',
-              }}
-            >
-              <div className="flex h-full flex-col">
-                <div className="flex items-center justify-between border-b border-border px-5 py-4">
-                  <div>
-                    <h2 className="text-base font-bold" style={{ color: 'var(--color-text-1)' }}>Settings</h2>
-                    <p className="mt-1 text-xs" style={{ color: 'var(--color-text-3)' }}>
-                      {activeSectionLabel}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={closeMobileNav}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border"
-                    style={{ color: 'var(--color-text-2)' }}
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
-
-                <div className="flex-1 overflow-y-auto px-4 py-4">
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {visibleNav.map((item) => (
-                      <SidebarItem
-                        key={item.key}
-                        item={item}
-                        activeKey={activeKey}
-                        activeSub={activeSub}
-                        businessSub={businessSub}
-                        availableToWork={availableToWork}
-                        onAvailableToWorkChange={handleAvailableToWorkChange}
-                        onSelect={handleSelect}
-                        onSubSelect={handleSubSelect}
-                        onBusinessSubSelect={handleBusinessSubSelect}
-                        isExpanded={expandedKey === item.key || activeKey === item.key}
-                        onToggle={handleToggle}
-                        onAfterSelect={closeMobileNav}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </motion.aside>
-          </>
-        )}
-      </AnimatePresence>
+      <BottomSheet
+        open={mobileNavOpen}
+        onClose={closeMobileNav}
+        title="Settings"
+        subtitle={activeSectionLabel}
+        hideClass="lg:hidden"
+      >
+        <div className="px-4 py-4">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {visibleNav.map((item) => (
+              <SidebarItem
+                key={item.key}
+                item={item}
+                activeKey={activeKey}
+                activeSub={activeSub}
+                businessSub={businessSub}
+                availableToWork={availableToWork}
+                onAvailableToWorkChange={handleAvailableToWorkChange}
+                onSelect={handleSelect}
+                onSubSelect={handleSubSelect}
+                onBusinessSubSelect={handleBusinessSubSelect}
+                isExpanded={expandedKey === item.key || activeKey === item.key}
+                onToggle={handleToggle}
+                onAfterSelect={closeMobileNav}
+              />
+            ))}
+          </div>
+        </div>
+      </BottomSheet>
     </div>
   )
 }

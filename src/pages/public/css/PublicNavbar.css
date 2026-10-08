@@ -90,8 +90,28 @@
   transition: transform 150ms ease, filter 150ms ease;
 }
 
+.public-navbar__auth-link--dashboard {
+  gap: 10px;
+  padding: 0 22px 0 6px;
+}
+
+.public-navbar__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-green-deep, #0a2318);
+  color: var(--color-secondary, #f6de83);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
 .public-navbar__mobile-auth-link {
   display: inline-flex;
+  gap: 6px;
   align-items: center;
   justify-content: center;
   min-width: 0;
@@ -213,6 +233,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   height: 48px;
   border-radius: 999px;
   background: var(--color-secondary);

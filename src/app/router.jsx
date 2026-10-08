@@ -21,6 +21,7 @@ const ServiceDetailsPage = lazy(() => import('../pages/public/JobDetailsPage.jsx
 const ContactPage = lazy(() => import('../pages/public/ContactPage.jsx'))
 const SearchResultsPage = lazy(() => import('../shared/components/SearchResultsPage.jsx'))
 const LegalPage = lazy(() => import('../pages/public/LegalPage.jsx'))
+const BookServicePage = lazy(() => import('../features/customer-booking/pages/BookServicePage.jsx'))
 
 const FeedPage = lazy(() => import('../features/hustles/pages/FeedPage.jsx'))
 const HustleDetailPage = lazy(() => import('../features/hustles/pages/HustleDetailPage.jsx'))
@@ -84,6 +85,12 @@ export const router = createBrowserRouter([
   {
     path: '/services/:id',
     element: withSuspense(<ServiceDetailsPage />),
+    errorElement: <ErrorBoundaryPage />,
+  },
+  {
+    // Customer booking flow — public until sign-in, then Book & Pay Now.
+    path: '/book/:serviceId',
+    element: withSuspense(<BookServicePage />),
     errorElement: <ErrorBoundaryPage />,
   },
   {

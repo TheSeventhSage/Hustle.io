@@ -21,11 +21,12 @@ export const apiClient = createFetchClient({
       url: request.url,
       hasToken: Boolean(token),
     })
-    if (token) {
-      request.headers = {
-        ...request.headers,
-        Authorization: `Bearer ${token}`
-      }
+    // Always a fresh headers object: callapi writes Content-Type into the one
+    // it is given, and for guests that was this client's shared defaults —
+    // after one guest JSON POST, later object bodies went out unserialized.
+    request.headers = {
+      ...request.headers,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     }
   },
 

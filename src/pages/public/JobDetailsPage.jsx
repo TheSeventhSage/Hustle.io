@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -13,7 +13,7 @@ import { publicProfileService } from '../../shared/api/publicProfile.service.js'
 import { queryKeys } from '../../services/query-keys.js';
 import useAuthStore from '../../features/auth/auth.store.js';
 import useUIStore from '../../shared/store/ui.store.js';
-import { BookHustlerPanel } from '../../features/hustles/components/BookHustlerPanel.jsx';
+import { buildBookingPath } from '../../features/customer-booking/index.js';
 
 const PLACEHOLDER_BIO = ['No description provided yet.', 'No provider bio available yet.'];
 
@@ -38,9 +38,7 @@ const JobDetailsPage = () => {
     const navigate = useNavigate();
     const location = useLocation();
     const params = useParams();
-    const [searchParams, setSearchParams] = useSearchParams();
-    const [bookingManual, setBookingManual] = useState(false);
-    const [bookingDismissed, setBookingDismissed] = useState(false);
+    const [searchParams] = useSearchParams();
     const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
     const toastInfo = useUIStore((state) => state.toastInfo);
 
@@ -118,21 +116,7 @@ const JobDetailsPage = () => {
         availability: service.availabilityLabel ?? null,
     } : null;
 
-    // ── Booking payloads (unchanged shape BookHustlerPanel expects) ──
-    const bookingProfile = useMemo(() => ({
-        name: providerName,
-        role,
-        avatar_url: avatarUrl ?? '/images/workers.png',
-        bio: bio ?? '',
-        city: { name: profile?.city?.name ?? service?.raw?.city_name ?? '' },
-        country: { name: profile?.country?.name ?? service?.raw?.country_name ?? '' },
-        stats: { rating },
-        services: servicesList,
-    }), [providerName, role, avatarUrl, bio, profile, service, rating, servicesList]);
-
-    const bookingService = useMemo(() => (service ? { id: service.id, _raw: service.raw ?? {} } : null), [service]);
-
-    // ── Auth gating: Book / Message require sign-in, then return here ──
+    // ── Auth gating: Message requires sign-in, then returns here ──
     const requireAuth = (intent) => {
         const base = `${location.pathname}${location.search}`;
         const sep = location.search ? '&' : '?';
@@ -140,14 +124,11 @@ const JobDetailsPage = () => {
         navigate(`/sign-in?redirect=${encodeURIComponent(returnTo)}`, { state: { from: returnTo } });
     };
 
+    // Booking is public until payment: the customer booking flow only
+    // asks for sign-in at review and keeps the draft through it.
     const handleBook = () => {
-        if (!service) return;
-        if (!isAuthenticated) {
-            toastInfo('Please sign in to book this provider.');
-            requireAuth('book');
-            return;
-        }
-        setBookingManual(true);
+        if (!service?.id) return;
+        navigate(buildBookingPath(service.id));
     };
 
     const handleMessage = () => {
@@ -159,19 +140,6 @@ const JobDetailsPage = () => {
         navigate('/messages');
     };
 
-    // Returning from sign-in with ?book=1 auto-opens booking (derived, no effect).
-    const bookingIntent = isAuthenticated && searchParams.get('book') === '1';
-    const bookingOpen = bookingManual || (bookingIntent && Boolean(service) && !bookingDismissed);
-
-    const closeBooking = () => {
-        setBookingManual(false);
-        setBookingDismissed(true);
-        if (searchParams.get('book')) {
-            const next = new URLSearchParams(searchParams);
-            next.delete('book');
-            setSearchParams(next, { replace: true });
-        }
-    };
 
     const firstName = providerName.split(' ')[0];
 
@@ -268,7 +236,7 @@ const JobDetailsPage = () => {
                                 </div>
                                 {!isAuthenticated && (
                                     <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white/70">
-                                        <Lock size={12} className="text-[var(--color-secondary)]" /> Requires sign-in · returns here
+                                        <Lock size={12} className="text-[var(--color-secondary)]" /> Plan your booking first · sign in to pay
                                     </span>
                                 )}
                             </div>
@@ -448,7 +416,7 @@ const JobDetailsPage = () => {
                                     </button>
                                     {!isAuthenticated && (
                                         <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-[#5e625f]">
-                                            <Lock size={12} className="text-[#c58f2e]" /> Sign-in required · returns here
+                                            <Lock size={12} className="text-[#c58f2e]" /> Plan your booking first · sign in to pay
                                         </div>
                                     )}
                                     <div className="mt-2 flex flex-col">
@@ -490,14 +458,6 @@ const JobDetailsPage = () => {
                     )}
                 </div>
             </div>
-
-            <BookHustlerPanel
-                isOpen={bookingOpen}
-                onClose={closeBooking}
-                onBack={closeBooking}
-                hustler={bookingService}
-                hustlerProfile={bookingProfile}
-            />
         </div>
     );
 };

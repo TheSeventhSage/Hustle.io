@@ -1,7 +1,7 @@
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, Home } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { logAuthDebug } from '../authDebug.js'
 import { signInSchema } from '../auth.schemas.js'
@@ -121,7 +121,18 @@ export default function SignInPage() {
           <span>Back</span>
         </button>
 
-        <HustleLogoText size="30%" className="mb-6" />
+        {/* Home button */}
+        <Link
+          to="/"
+          className="absolute top-1 right-0 flex items-center gap-1 text-[14px] font-medium text-text-3 hover:text-text-1 transition-colors no-underline"
+        >
+          <Home size={16} />
+          <span>Home</span>
+        </Link>
+
+        <Link to="/" aria-label="Go to the Hustle home page" className="block">
+          <HustleLogoText size="30%" className="mb-6" />
+        </Link>
 
         <h2 className="font-display text-[28px] font-bold text-text-1 tracking-tight mb-2 text-center">
           Sign in to your account

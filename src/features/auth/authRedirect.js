@@ -1,7 +1,22 @@
 import { normalizeAccountRole } from './authRole.js'
+import { getPendingBookingResumePath } from '../customer-booking/customerBooking.draft.js'
+
+export function getDashboardRoute(role) {
+  return normalizeAccountRole(role) === 'artisan' ? '/hustler' : '/feed'
+}
 
 export function getDefaultAuthenticatedRoute(role) {
-  return normalizeAccountRole(role) === 'artisan' ? '/hustler' : '/feed'
+  const normalizedRole = normalizeAccountRole(role)
+
+  // A client who left the booking review to sign in / register goes back to
+  // it (covers Google, Apple and sign-up → verify → sign-in, which carry no
+  // ?redirect=). Null unless a fresh booking draft is waiting on auth.
+  if (normalizedRole === 'client') {
+    const bookingResumePath = getPendingBookingResumePath()
+    if (bookingResumePath) return bookingResumePath
+  }
+
+  return getDashboardRoute(role)
 }
 
 export function getAllowedAuthRedirect(requestedPath, role) {

@@ -1,12 +1,20 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Search, MapPin, Wallet, ChevronDown, ChevronRight, Menu, X } from 'lucide-react';
 import SubHeader from './components/SubHeader';
 import HeroSection from './components/HeroSection';
 import './css/ServicesJobListPage.css';
-import { useMarketplaceCategories, usePrimaryServices } from './api/services.hooks.js';
+import { useMarketplaceCategories } from './api/services.hooks.js';
 import { locationService } from '../../shared/api/location.service.js';
+import { buildBookingPath, useCustomerProviders } from '../../features/customer-booking/index.js';
+import { useSheetDrag } from '../../shared/hooks/useSheetDrag.js';
+
+// Secondary card action, sized to sit under the gold .job-details-btn.
+const OUTLINE_BTN = {
+    width: 135, height: 38, borderRadius: 7, border: '1.5px solid #050505', background: 'transparent',
+    color: '#050505', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap',
+};
 
 const FALLBACK_TAGS = [
     'Engineering', 'Design', 'UI/UX', 'Graphic',
@@ -14,6 +22,14 @@ const FALLBACK_TAGS = [
 ];
 
 const PAGE_SIZE = 8;
+
+const NARROW_QUERY = '(max-width: 768px)';
+const subscribeNarrow = (notify) => {
+    const query = window.matchMedia(NARROW_QUERY);
+    query.addEventListener('change', notify);
+    return () => query.removeEventListener('change', notify);
+};
+const getIsNarrow = () => window.matchMedia(NARROW_QUERY).matches;
 const CATEGORY_LIMIT = 15;
 const PLACEHOLDER_TEXT = ['No description provided yet.', 'No provider bio available yet.'];
 
@@ -37,6 +53,7 @@ function buildProviderCard(provider = {}) {
 
     return {
         id: provider?.primaryServiceId ?? primary?.id ?? provider?.artisanAccountId,
+        bookServiceId: provider?.book_now?.primary_service_id ?? provider?.primaryServiceId ?? primary?.id ?? null,
         artisanId: provider?.artisanAccountId ?? null,
         name: provider?.providerName ?? 'Verified professional',
         servicesCount: provider?.servicesCount ?? 0,
@@ -83,6 +100,7 @@ const ServicesJobListPage = () => {
     const [page, setPage] = useState(1);
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     const [showAllCategories, setShowAllCategories] = useState(false);
+    const isNarrow = useSyncExternalStore(subscribeNarrow, getIsNarrow, () => false);
 
     // Function to apply filters
     const handleApplyFilters = () => {
@@ -135,11 +153,13 @@ const ServicesJobListPage = () => {
         return params;
     }, [page, appliedQuery, appliedCity, appliedCategory]);
 
+    // Customer-flow discovery: same card contract as /services/primary, and a
+    // parent category already includes its active sub-categories.
     const {
         data: servicesData,
         isLoading,
         isError,
-    } = usePrimaryServices(apiParams, { retry: false });
+    } = useCustomerProviders(apiParams, { retry: false });
 
     const jobs = useMemo(() => (
         (servicesData?.items ?? []).map((provider) => buildProviderCard(provider))
@@ -201,11 +221,13 @@ const ServicesJobListPage = () => {
 
     const paginationNumbers = useMemo(() => {
         if (totalPages <= 0) return [];
-        const windowSize = 7;
+        const windowSize = isNarrow ? 5 : 7;
         const start = Math.max(1, Math.min(currentPage - Math.floor(windowSize / 2), totalPages - windowSize + 1));
         const end = Math.min(totalPages, start + windowSize - 1);
         return Array.from({ length: end - start + 1 }, (_, index) => start + index);
-    }, [currentPage, totalPages]);
+    }, [currentPage, totalPages, isNarrow]);
+
+    const { sheetRef: sidebarRef, backdropRef: overlayRef, handleProps } = useSheetDrag({ onClose: closeSidebar });
 
     return (
         <div className="services-job-list-page">
@@ -216,14 +238,20 @@ const ServicesJobListPage = () => {
                 <div className="listing-container">
                     {isSidebarOpen && (
                         <div
-                            className="sidebar-overlay"
+                            ref={overlayRef}
+                            className="sidebar-overlay sheet-backdrop"
                             onClick={closeSidebar}
                             aria-hidden="true"
                         />
                     )}
 
                     <div className="listing-layout">
-                        <aside className={`filter-sidebar ${isSidebarOpen ? 'open' : ''}`}>
+                        <aside ref={sidebarRef} className={`filter-sidebar ${isSidebarOpen ? 'open' : ''}`}>
+                            <div
+                                className="sidebar-drag-handle"
+                                {...handleProps}
+                                aria-hidden="true"
+                            />
                             <button
                                 className="sidebar-close-btn"
                                 onClick={closeSidebar}
@@ -429,10 +457,21 @@ const ServicesJobListPage = () => {
                                                     <Wallet size={15} /> {job.price}
                                                 </span>
 
-                                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10 }}>
-
+                                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
+                                                    {job.bookServiceId && (
+                                                        <button
+                                                            className="job-details-btn"
+                                                            onClick={(event) => {
+                                                                event.stopPropagation();
+                                                                navigate(buildBookingPath(job.bookServiceId));
+                                                            }}
+                                                        >
+                                                            Book now
+                                                        </button>
+                                                    )}
                                                     <button
-                                                        className="job-details-btn"
+                                                        type="button"
+                                                        style={OUTLINE_BTN}
                                                         onClick={(event) => {
                                                             event.stopPropagation();
                                                             openJob(job);

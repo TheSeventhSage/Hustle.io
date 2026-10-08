@@ -77,3 +77,10 @@
   }
 
 }
+
+/* Frosted backdrop shared by the bottom drawers (filters, settings). */
+.sheet-backdrop {
+  background-color: rgba(8, 40, 31, 0.28);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  backdrop-filter: blur(10px) saturate(140%);
+}

@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Menu, X } from 'lucide-react'
+import { LayoutDashboard, Menu, X } from 'lucide-react'
 import { HustleLogo } from '../../../shared/components/HustleLogo'
+import useAuthStore from '../../../features/auth/auth.store.js'
+import { getDashboardRoute } from '../../../features/auth/authRedirect.js'
+import { storage } from '../../../services/storage.js'
 import '../css/PublicNavbar.css'
 
 const NAV_ITEMS = [
@@ -11,8 +14,19 @@ const NAV_ITEMS = [
   { label: 'Contact', path: '/contact' },
 ]
 
+function getInitials(user) {
+  const letters = [user?.first_name, user?.last_name].filter(Boolean).map((part) => part[0])
+  return (letters.join('') || user?.email?.[0] || 'U').toUpperCase()
+}
+
 export default function PublicNavbar({ className = '' }) {
   const location = useLocation()
+  const storeAuthenticated = useAuthStore((state) => state.isAuthenticated)
+  const storeUser = useAuthStore((state) => state.user)
+  const storedUser = storage.getUser()
+  const isAuthenticated = storeAuthenticated || Boolean(storage.getToken() && storedUser)
+  const user = storeUser ?? storedUser
+  const dashboardPath = getDashboardRoute(user?.role)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   useEffect(() => {
@@ -58,21 +72,38 @@ export default function PublicNavbar({ className = '' }) {
           </nav>
 
           <div className="public-navbar__auth">
-            <Link to="/sign-in" className="public-navbar__auth-link">
-              Login
-            </Link>
-            <Link to="/sign-up" className="public-navbar__auth-link">
-              Register
-            </Link>
+            {isAuthenticated ? (
+              <Link to={dashboardPath} className="public-navbar__auth-link public-navbar__auth-link--dashboard">
+                <span className="public-navbar__avatar" aria-hidden="true">{getInitials(user)}</span>
+                Dashboard
+              </Link>
+            ) : (
+              <>
+                <Link to="/sign-in" className="public-navbar__auth-link">
+                  Login
+                </Link>
+                <Link to="/sign-up" className="public-navbar__auth-link">
+                  Register
+                </Link>
+              </>
+            )}
           </div>
 
           <div className="public-navbar__mobile-actions">
-            <Link to="/sign-in" className="public-navbar__mobile-auth-link">
-              Login
-            </Link>
-            <Link to="/sign-up" className="public-navbar__mobile-auth-link public-navbar__mobile-auth-link--primary">
-              Register
-            </Link>
+            {isAuthenticated ? (
+              <Link to={dashboardPath} className="public-navbar__mobile-auth-link public-navbar__mobile-auth-link--primary">
+                <LayoutDashboard size={14} /> Dashboard
+              </Link>
+            ) : (
+              <>
+                <Link to="/sign-in" className="public-navbar__mobile-auth-link">
+                  Login
+                </Link>
+                <Link to="/sign-up" className="public-navbar__mobile-auth-link public-navbar__mobile-auth-link--primary">
+                  Register
+                </Link>
+              </>
+            )}
 
             <button
               className="public-navbar__menu-button"
@@ -126,12 +157,20 @@ export default function PublicNavbar({ className = '' }) {
         </nav>
 
         <div className="public-navbar__drawer-footer">
-          <Link to="/sign-in" className="public-navbar__drawer-auth public-navbar__drawer-auth--ghost" onClick={closeMobileMenu}>
-            Login
-          </Link>
-          <Link to="/sign-up" className="public-navbar__drawer-auth" onClick={closeMobileMenu}>
-            Join Free
-          </Link>
+          {isAuthenticated ? (
+            <Link to={dashboardPath} className="public-navbar__drawer-auth" onClick={closeMobileMenu}>
+              <LayoutDashboard size={18} /> Go to Dashboard
+            </Link>
+          ) : (
+            <>
+              <Link to="/sign-in" className="public-navbar__drawer-auth public-navbar__drawer-auth--ghost" onClick={closeMobileMenu}>
+                Login
+              </Link>
+              <Link to="/sign-up" className="public-navbar__drawer-auth" onClick={closeMobileMenu}>
+                Join Free
+              </Link>
+            </>
+          )}
         </div>
       </aside>
     </>

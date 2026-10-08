@@ -13,6 +13,7 @@ import { Input } from '../../../shared/components/Input.jsx'
 import { Button } from '../../../shared/components/Button.jsx'
 import { HustleLogoText, HustleLogoWhite } from '../../../shared/components/HustleLogo.jsx'
 import useAuthStore from '../auth.store.js'
+import { getPendingBookingResumePath } from '../../customer-booking/customerBooking.draft.js'
 
 const STEP_LANDING = 'landing'
 const STEP_ROLE = 'role'
@@ -54,11 +55,14 @@ export default function SignUpPage() {
   const user = useAuthStore((s) => s.user)
   const navigate = useNavigate()
   const savedDraft = useMemo(() => loadSignupDraft(), [])
-  // Always begin at the landing step so entering signup (e.g. "Register" from the
-  // home page) never jumps mid-flow. Saved field values are still restored below,
-  // so a returning user's inputs are preserved as they step forward.
-  const [step, setStep] = useState(STEP_LANDING)
-  const [selectedRole, setSelectedRole] = useState(savedDraft?.selectedRole ?? null)
+  // A guest who chose "Create an account" at booking review: their booking is
+  // saved and they need a customer account, so skip straight to that choice.
+  const hasPendingBooking = useMemo(() => Boolean(getPendingBookingResumePath()), [])
+  // Otherwise always begin at the landing step so entering signup (e.g. "Register"
+  // from the home page) never jumps mid-flow. Saved field values are still restored
+  // below, so a returning user's inputs are preserved as they step forward.
+  const [step, setStep] = useState(hasPendingBooking ? STEP_ROLE : STEP_LANDING)
+  const [selectedRole, setSelectedRole] = useState(savedDraft?.selectedRole ?? (hasPendingBooking ? 'client' : null))
 
   const [isLocating, setIsLocating] = useState(false)
 
@@ -195,16 +199,18 @@ export default function SignUpPage() {
           <div className="w-4" />
 
           <h2 className="my-2 text-center font-display text-[18px] font-bold text-white tracking-tight sm:text-[22px]">
-            Join as a Hustler or Hustle Creator
+            How will you use HustleApp?
           </h2>
           <p className="mb-7 text-center text-[13px] leading-relaxed text-white/60">
-            Start your hustle journey, choose whether you're here to create or offer services
+            {hasPendingBooking
+              ? 'Your booking is saved. Create a customer account to finish booking.'
+              : 'Book trusted providers for the jobs you need done, or offer your own services.'}
           </p>
 
           <div className="mb-7 grid grid-cols-2 gap-3">
             {[
-              { value: 'artisan', label: 'Hustler', Icon: Wrench },
-              { value: 'client', label: 'Hustle Creator', Icon: HardHat },
+              { value: 'artisan', label: 'Offer my services', caption: 'Hustler', Icon: Wrench },
+              { value: 'client', label: 'Book services', caption: 'Hustle Creator', Icon: HardHat },
             ].map((option, index) => {
               const RoleIcon = option.Icon
               const active = selectedRole === option.value
@@ -230,6 +236,7 @@ export default function SignUpPage() {
                   />
                   <RoleIcon size={28} color="rgba(255,255,255,0.75)" strokeWidth={1.5} className="mb-1.5 block" />
                   <div className="text-[13px] font-semibold text-white">{option.label}</div>
+                  <div className="mt-0.5 text-[11.5px] text-white/50">{option.caption}</div>
                 </button>
               )
             })}
@@ -275,7 +282,7 @@ export default function SignUpPage() {
           <div className="mb-6" />
 
           <h2 className="mb-2.5 text-center font-display text-[22px] font-bold tracking-tight text-text-1">
-            Sign up as {selectedRole === 'client' ? 'a Hustle Creator' : 'a Hustler'}
+            {selectedRole === 'client' ? 'Sign up to book services' : 'Sign up to offer your services'}
           </h2>
           <p className="mb-9 text-center text-[14px] text-text-3">
             This is where your journey begins. Let's get you in.
