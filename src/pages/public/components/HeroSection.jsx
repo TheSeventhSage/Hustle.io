@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import '../css/HeroSection.css';
 import { hustlesService } from '../../../features/hustles/hustles.service.js';
 import {
-  useMarketplaceCompanies,
+  useMarketplaceCategories,
   useMarketplaceServices,
   usePrimaryServices,
 } from '../api/services.hooks.js';
@@ -35,8 +35,8 @@ const STATS = [
     ),
   },
   {
-    num: '18,400',
-    label: 'Clients',
+    num: '28',
+    label: 'Specialties',
     icon: (
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <rect x="3" y="3" width="18" height="18" rx="1" />
@@ -96,8 +96,7 @@ export default function HeroSection({ variant = 'home', title, breadcrumb }) {
     {},
     { enabled: statsEnabled, retry: false }
   );
-  const { data: companiesData } = useMarketplaceCompanies(
-    {},
+  const { data: categoriesData } = useMarketplaceCategories(
     { enabled: statsEnabled, retry: false }
   );
 
@@ -116,10 +115,10 @@ export default function HeroSection({ variant = 'home', title, breadcrumb }) {
       };
     }
 
-    if (item.label === 'Clients') {
+    if (item.label === 'Specialties') {
       return {
         ...item,
-        num: formatStatNumber(companiesData?.meta?.total ?? item.num, item.num),
+        num: formatStatNumber(categoriesData?.length || item.num, item.num),
       };
     }
 

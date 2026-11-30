@@ -1,7 +1,7 @@
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Search, MapPin, Wallet, ChevronDown, ChevronRight, Menu, X } from 'lucide-react';
+import { Search, MapPin, Wallet, ChevronDown, Menu, X } from 'lucide-react';
 import SubHeader from './components/SubHeader';
 import HeroSection from './components/HeroSection';
 import './css/ServicesJobListPage.css';
@@ -9,6 +9,9 @@ import { useMarketplaceCategories } from './api/services.hooks.js';
 import { locationService } from '../../shared/api/location.service.js';
 import { buildBookingPath, useCustomerProviders } from '../../features/customer-booking/index.js';
 import { useSheetDrag } from '../../shared/hooks/useSheetDrag.js';
+import { LOAD_MORE_PAGE_SIZE, useLoadMoreList } from '../../shared/hooks/useLoadMoreList.js';
+import { LoadMoreButton } from '../../shared/components/LoadMoreButton.jsx';
+import { WindowedList } from '../../shared/components/WindowedList.jsx';
 
 // Secondary card action, sized to sit under the gold .job-details-btn.
 const OUTLINE_BTN = {
@@ -21,15 +24,6 @@ const FALLBACK_TAGS = [
     'Marketing', 'Management', 'Soft', 'Construction',
 ];
 
-const PAGE_SIZE = 8;
-
-const NARROW_QUERY = '(max-width: 768px)';
-const subscribeNarrow = (notify) => {
-    const query = window.matchMedia(NARROW_QUERY);
-    query.addEventListener('change', notify);
-    return () => query.removeEventListener('change', notify);
-};
-const getIsNarrow = () => window.matchMedia(NARROW_QUERY).matches;
 const CATEGORY_LIMIT = 15;
 const PLACEHOLDER_TEXT = ['No description provided yet.', 'No provider bio available yet.'];
 
@@ -69,23 +63,6 @@ function buildProviderCard(provider = {}) {
     };
 }
 
-function toNumber(value, fallback = 0) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-function toBoolean(value) {
-    if (typeof value === 'boolean') return value;
-    if (typeof value === 'string') {
-        const normalized = value.toLowerCase();
-        if (normalized === 'true') return true;
-        if (normalized === 'false') return false;
-        return Number.isFinite(Number(value)) ? Number(value) > 0 : Boolean(value);
-    }
-    if (typeof value === 'number') return value > 0;
-    return Boolean(value);
-}
-
 const ServicesJobListPage = () => {
     const navigate = useNavigate();
     const location = useLocation();
@@ -97,17 +74,14 @@ const ServicesJobListPage = () => {
     const [appliedQuery, setAppliedQuery] = useState('');
     const [appliedCity, setAppliedCity] = useState('');
     const [appliedCategory, setAppliedCategory] = useState('');
-    const [page, setPage] = useState(1);
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     const [showAllCategories, setShowAllCategories] = useState(false);
-    const isNarrow = useSyncExternalStore(subscribeNarrow, getIsNarrow, () => false);
 
     // Function to apply filters
     const handleApplyFilters = () => {
         setAppliedQuery(searchQuery.trim());
         setAppliedCity(selectedCity);
         setAppliedCategory(selectedCategory);
-        setPage(1);
     };
 
     // Function to clear all filters
@@ -118,7 +92,6 @@ const ServicesJobListPage = () => {
         setAppliedQuery('');
         setAppliedCity('');
         setAppliedCategory('');
-        setPage(1);
     };
 
     const { data: categoriesData = [] } = useMarketplaceCategories({ retry: false });
@@ -129,19 +102,13 @@ const ServicesJobListPage = () => {
     });
     const cities = locationService.unwrapItems(citiesData);
 
-    // Build API query parameters
-    const apiParams = useMemo(() => {
-        const params = {
-            page,
-            per_page: PAGE_SIZE,
-        };
+    const filterParams = useMemo(() => {
+        const params = {};
 
-        // Add search query if present
         if (appliedQuery) {
             params.q = appliedQuery;
         }
 
-        // Add city filter if present
         if (appliedCity) {
             params.city_id = appliedCity;
         }
@@ -151,32 +118,25 @@ const ServicesJobListPage = () => {
         }
 
         return params;
-    }, [page, appliedQuery, appliedCity, appliedCategory]);
+    }, [appliedQuery, appliedCity, appliedCategory]);
 
-    // Customer-flow discovery: same card contract as /services/primary, and a
-    // parent category already includes its active sub-categories.
-    const {
-        data: servicesData,
-        isLoading,
-        isError,
-    } = useCustomerProviders(apiParams, { retry: false });
+    const list = useLoadMoreList({
+        resetKey: JSON.stringify(filterParams),
+        storeKey: 'services-list',
+        usePage: (page) => {
+            const query = useCustomerProviders(
+                { ...filterParams, page, per_page: LOAD_MORE_PAGE_SIZE },
+                { retry: false },
+            );
+            return { ...query, items: query.data?.items, meta: query.data?.meta };
+        },
+    });
+
+    const { isLoading, isError } = list;
 
     const jobs = useMemo(() => (
-        (servicesData?.items ?? []).map((provider) => buildProviderCard(provider))
-    ), [servicesData]);
-
-    const paginationMeta = servicesData?.meta ?? {};
-    const currentPage = toNumber(paginationMeta.page ?? paginationMeta.current_page, page) || page;
-    const perPage = toNumber(paginationMeta.per_page ?? paginationMeta.limit, PAGE_SIZE) || PAGE_SIZE;
-    const totalPages = toNumber(paginationMeta.total_pages ?? paginationMeta.last_page, 0) || 0;
-    const totalResults = toNumber(paginationMeta.total ?? paginationMeta.total_count, 0) || 0;
-    const hasNextPage = toBoolean(paginationMeta.has_next_page ?? paginationMeta.next_page);
-    const hasPreviousPage = toBoolean(paginationMeta.has_previous_page ?? paginationMeta.previous_page ?? paginationMeta.prev_page);
-    const nextPage = toNumber(paginationMeta.next_page, currentPage + 1);
-    const previousPage = toNumber(paginationMeta.previous_page ?? paginationMeta.prev_page, currentPage - 1);
-
-    const resultsStart = totalResults > 0 ? ((currentPage - 1) * perPage) + 1 : 0;
-    const resultsEnd = totalResults > 0 ? Math.min(resultsStart + jobs.length - 1, totalResults) : 0;
+        list.items.map((provider) => buildProviderCard(provider))
+    ), [list.items]);
 
     const categoryOptions = useMemo(() => (
         categoriesData.map((category) => {
@@ -218,14 +178,6 @@ const ServicesJobListPage = () => {
             state: { from: `${location.pathname}${location.search}` },
         });
     };
-
-    const paginationNumbers = useMemo(() => {
-        if (totalPages <= 0) return [];
-        const windowSize = isNarrow ? 5 : 7;
-        const start = Math.max(1, Math.min(currentPage - Math.floor(windowSize / 2), totalPages - windowSize + 1));
-        const end = Math.min(totalPages, start + windowSize - 1);
-        return Array.from({ length: end - start + 1 }, (_, index) => start + index);
-    }, [currentPage, totalPages, isNarrow]);
 
     const { sheetRef: sidebarRef, backdropRef: overlayRef, handleProps } = useSheetDrag({ onClose: closeSidebar });
 
@@ -379,7 +331,7 @@ const ServicesJobListPage = () => {
                         <div className="results-area">
                             <div className="results-controls">
                                 <p className="results-count">
-                                    {`Showing ${resultsStart}\u2013${resultsEnd} of ${totalResults} results`}
+                                    {`Showing ${jobs.length} of ${list.total} results`}
                                 </p>
                                 <div className="sort-dropdown-wrapper">
                                     <button
@@ -416,7 +368,11 @@ const ServicesJobListPage = () => {
                                         </div>
                                     </article>
                                 ) : (
-                                    jobs.map((job) => (
+                                    <WindowedList
+                                        key={list.resetKey}
+                                        items={jobs}
+                                        className="job-cards-list"
+                                        renderItem={(job) => (
                                         <article key={job.id} className="job-card" onClick={() => openJob(job)}>
                                             {/* <span className="time-badge">{job.rating ? `★ ${Number(job.rating).toFixed(1)}` : 'Not rated'}</span> */}
                                             <div className="job-card-image">
@@ -482,43 +438,12 @@ const ServicesJobListPage = () => {
                                                 </div>
                                             </div>
                                         </article>
-                                    ))
+                                        )}
+                                    />
                                 )}
                             </div>
 
-                            <div className="pagination">
-                                <button
-                                    className="prev-btn"
-                                    disabled={!hasPreviousPage}
-                                    onClick={() => {
-                                        if (hasPreviousPage) setPage(Math.max(1, previousPage));
-                                    }}
-                                >
-                                    <ChevronRight size={16} style={{ transform: 'rotate(180deg)' }} />
-                                    <span>Previous</span>
-                                </button>
-                                <div className="page-buttons">
-                                    {paginationNumbers.map((pageNumber) => (
-                                        <button
-                                            key={pageNumber}
-                                            className={`page-btn ${pageNumber === currentPage ? 'active' : ''}`}
-                                            onClick={() => setPage(pageNumber)}
-                                        >
-                                            {pageNumber}
-                                        </button>
-                                    ))}
-                                </div>
-                                <button
-                                    className="next-btn"
-                                    disabled={!hasNextPage}
-                                    onClick={() => {
-                                        if (hasNextPage) setPage(nextPage);
-                                    }}
-                                >
-                                    <span>Next</span>
-                                    <ChevronRight size={16} />
-                                </button>
-                            </div>
+                            <LoadMoreButton loadMore={list.loadMore} tone="dark" />
                         </div>
                     </div>
                 </div>

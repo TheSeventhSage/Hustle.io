@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Search, SlidersHorizontal, X } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Button } from './Button.jsx'
 import { ServiceCard } from '../../features/hustles/components/ServiceCard.jsx'
 import { HustleCard } from '../../features/hustles/components/HustleCard.jsx'
@@ -11,10 +11,12 @@ import PublicNavbar from '../../pages/public/components/PublicNavbar.jsx'
 import { HomePageFooter } from '../../pages/public/components/HomePageFooter.jsx'
 import useAuthStore from '../../features/auth/auth.store.js'
 import { locationService } from '../api/location.service.js'
+import { LOAD_MORE_PAGE_SIZE, useLoadMoreList } from '../hooks/useLoadMoreList.js'
+import { LoadMoreButton } from './LoadMoreButton.jsx'
+import { WindowedList } from './WindowedList.jsx'
 import { unwrapItems } from '../lib/api/response.js'
 import useUIStore from '../store/ui.store.js'
 
-const PAGE_SIZE = 6
 
 const DEFAULT_FILTERS = {
   type: '',
@@ -75,46 +77,6 @@ function dedupeSearchResults(items = []) {
     seen.add(key)
     return true
   })
-}
-
-function PaginationBar({ current, total, onChange }) {
-  if (total <= 1) return null
-
-  const windowSize = 7
-  const start = Math.max(1, Math.min(current - Math.floor(windowSize / 2), total - windowSize + 1))
-  const end = Math.min(total, start + windowSize - 1)
-  const pages = Array.from({ length: end - start + 1 }, (_, index) => start + index)
-
-  return (
-    <div className="flex items-center justify-center gap-1 pt-8 pb-4">
-      <button
-        onClick={() => onChange(current - 1)}
-        disabled={current === 1}
-        className="flex h-8 w-8 items-center justify-center rounded-full border border-border text-text-4 transition-all hover:border-primary-sat disabled:opacity-40"
-      >
-        <ArrowLeft size={14} />
-      </button>
-
-      {pages.map((p) => (
-        <button
-          key={p}
-          onClick={() => onChange(p)}
-          className={`h-8 w-8 rounded-full text-[13px] font-semibold transition-all ${current === p ? 'bg-secondary text-primary' : 'text-text-3 hover:bg-mist'
-            }`}
-        >
-          {p}
-        </button>
-      ))}
-
-      <button
-        onClick={() => onChange(current + 1)}
-        disabled={current === total}
-        className="flex h-8 w-8 items-center justify-center rounded-full border border-border text-text-4 transition-all hover:border-primary-sat disabled:opacity-40"
-      >
-        <ArrowLeft size={14} className="rotate-180" />
-      </button>
-    </div>
-  )
 }
 
 function SearchSidebar({
@@ -354,14 +316,12 @@ export default function SearchResultsPage() {
 
   const [draftFilters, setDraftFilters] = useState(urlFilters)
   const [appliedFilters, setAppliedFilters] = useState(urlFilters)
-  const [page, setPage] = useState(1)
   const [selectedHustler, setSelectedHustler] = useState(null)
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
 
   useEffect(() => {
     setDraftFilters(urlFilters)
     setAppliedFilters(urlFilters)
-    setPage(1)
   }, [urlFilters])
 
   useEffect(() => {
@@ -399,8 +359,6 @@ export default function SearchResultsPage() {
   const searchParamsForApi = useMemo(() => {
     const params = {
       type: resultType,
-      page,
-      per_page: PAGE_SIZE,
     }
 
     if (submittedQuery) params.q = submittedQuery
@@ -412,25 +370,31 @@ export default function SearchResultsPage() {
     if (appliedFilters.rating !== 'all') params.rating = appliedFilters.rating
 
     return params
-  }, [appliedFilters, page, resultType, submittedQuery])
+  }, [appliedFilters, resultType, submittedQuery])
 
-  const {
-    data: searchData,
-    isLoading,
-    isError,
-  } = useQuery({
-    queryKey: ['marketplace-search', searchParamsForApi],
-    queryFn: () => hustlesService.searchMarketplace(searchParamsForApi),
-    enabled: Boolean(submittedQuery),
-    staleTime: 30 * 1000,
+  const list = useLoadMoreList({
+    resetKey: JSON.stringify(searchParamsForApi),
+    storeKey: 'search-results',
+    usePage: (page) => {
+      const params = { ...searchParamsForApi, page, per_page: LOAD_MORE_PAGE_SIZE }
+      const query = useQuery({
+        queryKey: ['marketplace-search', params],
+        queryFn: () => hustlesService.searchMarketplace(params),
+        enabled: Boolean(submittedQuery),
+        staleTime: 30 * 1000,
+        placeholderData: keepPreviousData,
+      })
+      return {
+        ...query,
+        items: query.data?.data?.items ?? query.data?.data?.data?.items ?? [],
+        meta: query.data?.meta ?? query.data?.data?.meta ?? null,
+      }
+    },
   })
 
-  const rawResults = searchData?.data?.items ?? searchData?.data?.data?.items ?? []
-  const results = useMemo(() => dedupeSearchResults(rawResults), [rawResults])
-  const meta = searchData?.meta ?? searchData?.data?.meta ?? {}
-  const totalCount = Number(meta.total ?? 0) || 0
-  const totalPages = Number(meta.total_pages ?? 0) || 0
-  const currentPage = Number(meta.page ?? page) || page
+  const { isLoading, isError } = list
+  const results = useMemo(() => dedupeSearchResults(list.items), [list.items])
+  const totalCount = list.total
 
   const handleSearch = () => {
     const normalizedFilters = {
@@ -442,8 +406,7 @@ export default function SearchResultsPage() {
       const resetFilters = { ...DEFAULT_FILTERS, type: resultType }
       setAppliedFilters(resetFilters)
       setDraftFilters(resetFilters)
-      setPage(1)
-      const next = new URLSearchParams()
+        const next = new URLSearchParams()
       next.set('type', resultType)
       setSearchParams(next, { replace: true })
       toastError('Enter a search term first. The /search endpoint requires q, and the filters only refine that query.')
@@ -451,7 +414,6 @@ export default function SearchResultsPage() {
     }
 
     setAppliedFilters(normalizedFilters)
-    setPage(1)
 
     const next = new URLSearchParams()
     next.set('type', resultType)
@@ -469,16 +431,9 @@ export default function SearchResultsPage() {
     const resetFilters = { ...DEFAULT_FILTERS, type: resultType }
     setDraftFilters(resetFilters)
     setAppliedFilters(resetFilters)
-    setPage(1)
     const next = new URLSearchParams()
     next.set('type', resultType)
     setSearchParams(next, { replace: true })
-  }
-
-  const handlePageChange = (nextPage) => {
-    if (nextPage < 1 || (totalPages > 0 && nextPage > totalPages) || nextPage === page) return
-    setPage(nextPage)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const noQueryYet = !submittedQuery
@@ -599,32 +554,26 @@ export default function SearchResultsPage() {
                         {appliedFilters.q ? ` for "${appliedFilters.q}"` : ''}
                       </p>
 
-                      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                        {isArtisan
-                          ? results.map((hustle, index) => (
-                            <HustleCard
-                              key={`${hustle.id ?? 'hustle'}-${hustle.posted_at ?? hustle.created_at ?? index}`}
-                              hustle={hustle}
-                              onViewDetails={(id) => navigate(`/hustles/${id}`)}
-                            />
-                          ))
-                          : results.map((service, index) => (
-                            <ServiceCard
-                              key={`${service.id ?? 'service'}-${service.city_name ?? service.location_text ?? index}`}
-                              service={toServiceCard(service)}
-                              onBookNow={(s) => setSelectedHustler(s)}
-                            />
-                          ))}
-                      </div>
+                      <WindowedList
+                        key={list.resetKey}
+                        items={results}
+                        className="grid grid-cols-1 gap-5 sm:grid-cols-2"
+                        renderItem={(item, index) => (isArtisan ? (
+                          <HustleCard
+                            key={`${item.id ?? 'hustle'}-${item.posted_at ?? item.created_at ?? index}`}
+                            hustle={item}
+                            onViewDetails={(id) => navigate(`/hustles/${id}`)}
+                          />
+                        ) : (
+                          <ServiceCard
+                            key={`${item.id ?? 'service'}-${item.city_name ?? item.location_text ?? index}`}
+                            service={toServiceCard(item)}
+                            onBookNow={(s) => setSelectedHustler(s)}
+                          />
+                        ))}
+                      />
 
-                      {totalPages > 1 && (
-                        <>
-                          <PaginationBar current={currentPage} total={totalPages} onChange={handlePageChange} />
-                          <p className="text-center text-[12px] text-text-4">
-                            Showing page {currentPage} of {totalPages} pages
-                          </p>
-                        </>
-                      )}
+                      <LoadMoreButton loadMore={list.loadMore} />
                     </>
                   ) : (
                     <div className="flex min-h-[420px] items-center justify-center text-center">

@@ -17,6 +17,9 @@ import ClientBookingDetailModal from '../../booking/components/ClientBookingDeta
 import useUIStore from '../../../shared/store/ui.store.js'
 import { PAYMENT_SESSION_TYPES, getPaymentReferenceFromSearchParams, isCompletedPaymentStatus, reconcileStoredPayment, runPaymentFlow } from '../../../shared/utils/paymentFlow.js'
 import { useDirectBookingPaymentCallback } from '../../booking/directBookingPayment.js'
+import { LOAD_MORE_PAGE_SIZE, useLoadMoreList } from '../../../shared/hooks/useLoadMoreList.js'
+import { LoadMoreButton } from '../../../shared/components/LoadMoreButton.jsx'
+import { WindowedList } from '../../../shared/components/WindowedList.jsx'
 // import { storage } from '../../../services/storage.js' // reserved — see booking reconciliation note below
 
 // Tab definitions — "open" uses /hustles (my hustles), "bookings" uses /bookings, the rest use /jobs
@@ -34,48 +37,6 @@ const TAB_TO_JOB_STATUS = {
   pending: 'pending_approval',
   in_progress: 'in_progress',
   completed: 'completed',
-}
-
-const PAGE_SIZE = 12
-
-function PaginationBar({ page, totalPages, onChange }) {
-  if (totalPages <= 1) return null
-
-  const windowSize = 7
-  const start = Math.max(1, Math.min(page - Math.floor(windowSize / 2), totalPages - windowSize + 1))
-  const end = Math.min(totalPages, start + windowSize - 1)
-  const pages = Array.from({ length: end - start + 1 }, (_, index) => start + index)
-
-  return (
-    <div className="mt-8 flex items-center justify-center gap-2">
-      <button
-        type="button"
-        onClick={() => onChange(Math.max(1, page - 1))}
-        disabled={page === 1}
-        className="h-9 min-w-9 rounded-full border border-border px-3 text-[13px] font-semibold text-text-3 transition-all disabled:opacity-40"
-      >
-        Prev
-      </button>
-      {pages.map((value) => (
-        <button
-          key={value}
-          type="button"
-          onClick={() => onChange(value)}
-          className={`h-9 min-w-9 rounded-full px-3 text-[13px] font-semibold transition-all ${value === page ? 'bg-primary text-white' : 'border border-border text-text-3'}`}
-        >
-          {value}
-        </button>
-      ))}
-      <button
-        type="button"
-        onClick={() => onChange(Math.min(totalPages, page + 1))}
-        disabled={page === totalPages}
-        className="h-9 min-w-9 rounded-full border border-border px-3 text-[13px] font-semibold text-text-3 transition-all disabled:opacity-40"
-      >
-        Next
-      </button>
-    </div>
-  )
 }
 
 export default function MyHustlesPage() {
@@ -107,7 +68,6 @@ export default function MyHustlesPage() {
   const [selectedJobId, setSelectedJobId] = useState(null)
   const [bookingDetailOpen, setBookingDetailOpen] = useState(false)
   const [selectedBookingId, setSelectedBookingId] = useState(null)
-  const [page, setPage] = useState(1)
 
   const initializePayment = useInitializeJobPayment()
 
@@ -115,40 +75,6 @@ export default function MyHustlesPage() {
   const isBookingsTab = activeTab === 'bookings'
   const jobStatusParam = TAB_TO_JOB_STATUS[activeTab]
   const hustleStatusParam = activeTab === 'open' ? 'open' : undefined
-
-  // Created tab — existing /hustles endpoint
-  const {
-    data: hustles = [],
-    isLoading: hustlesLoading,
-    isError: hustlesError,
-    refetch: refetchHustles,
-  } = useMyHustles({ status: hustleStatusParam, q: pageSearch || undefined, page, per_page: PAGE_SIZE }, { enabled: !isJobTab && !isBookingsTab })
-
-  // Bookings tab — /bookings endpoint
-  const {
-    data: bookingsData,
-    isLoading: bookingsLoading,
-    isError: bookingsError,
-    refetch: refetchBookings,
-  } = useMyBookings({ page, per_page: PAGE_SIZE }, { enabled: isBookingsTab })
-
-  const allBookings = bookingsData?.all ?? []
-
-  // Job tabs — /jobs endpoint
-  const {
-    data: jobsRaw = [],
-    isLoading: jobsLoading,
-    isError: jobsError,
-    refetch: refetchJobs,
-  } = useJobs({ status: jobStatusParam, q: pageSearch || undefined, page, per_page: PAGE_SIZE }, { enabled: isJobTab })
-
-  const isLoading = isBookingsTab ? bookingsLoading : isJobTab ? jobsLoading : hustlesLoading
-  const isError = isBookingsTab ? bookingsError : isJobTab ? jobsError : hustlesError
-  const refetch = isBookingsTab ? refetchBookings : isJobTab ? refetchJobs : refetchHustles
-
-  // For the Created tab, filter by status as before
-  const hustleItems = hustles
-  const selectedCreatedHustle = hustleItems.find((item) => item.id === selectedHustleId) ?? null
 
   // For job tabs, filter by normalized status to ensure correct tab display
   const normalizeJobStatus = (status, paymentStatus) => {
@@ -170,29 +96,32 @@ export default function MyHustlesPage() {
     return raw
   }
 
-  const jobItems = jobsRaw.filter(job => {
-    const normalized = normalizeJobStatus(job.status, job.payment_status)
-    // Strict filtering: only show jobs that match the active tab exactly
-    return normalized === activeTab
+  const list = useLoadMoreList({
+    resetKey: `${activeTab}|${pageSearch}`,
+    usePage: (page) => {
+      const hustlesQuery = useMyHustles({ status: hustleStatusParam, q: pageSearch || undefined, page, per_page: LOAD_MORE_PAGE_SIZE }, { enabled: !isJobTab && !isBookingsTab })
+      const bookingsQuery = useMyBookings({ page, per_page: LOAD_MORE_PAGE_SIZE }, { enabled: isBookingsTab })
+      const jobsQuery = useJobs({ status: jobStatusParam, q: pageSearch || undefined, page, per_page: LOAD_MORE_PAGE_SIZE }, { enabled: isJobTab })
+
+      if (isBookingsTab) {
+        return { ...bookingsQuery, items: bookingsQuery.data?.all ?? [], meta: bookingsQuery.data?.meta }
+      }
+
+      if (isJobTab) {
+        const jobsRaw = jobsQuery.data ?? []
+        const items = jobsRaw.filter(job => normalizeJobStatus(job.status, job.payment_status) === activeTab)
+        return { ...jobsQuery, items, meta: jobsRaw.meta }
+      }
+
+      const hustles = hustlesQuery.data ?? []
+      return { ...hustlesQuery, items: hustles, meta: hustles.meta }
+    },
   })
 
-  // For bookings tab, use all bookings
-  // For job tabs, use filtered job data
-  // For created tab, use filtered hustles
-  const displayItems = isBookingsTab ? allBookings : isJobTab ? jobItems : hustleItems
-
-  const activeMeta = isBookingsTab
-    ? bookingsData?.meta
-    : isJobTab
-      ? jobsRaw.meta
-      : hustles.meta
-  const currentPage = Number(activeMeta?.page ?? page) || page
-  const totalPages = Number(activeMeta?.total_pages ?? 0) || 0
-  const activeCount = Number(activeMeta?.total ?? displayItems.length) || displayItems.length
-
-  useEffect(() => {
-    setPage(1)
-  }, [activeTab, pageSearch])
+  const { isLoading, isError, refetch } = list
+  const displayItems = list.items
+  const selectedCreatedHustle = isJobTab || isBookingsTab ? null : displayItems.find((item) => item.id === selectedHustleId) ?? null
+  const activeCount = list.total
 
   const handleViewHustleDetails = (hustleId) => {
     if (hustleId) openDetailPanel(hustleId)
@@ -422,35 +351,32 @@ export default function MyHustlesPage() {
           />
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-5">
-              {isBookingsTab ? (
-                displayItems.map(booking => (
-                  <ClientBookingCard
-                    key={booking.id}
-                    booking={booking}
-                    onViewDetails={handleViewBookingDetails}
-                  />
-                ))
+            <WindowedList
+              key={list.resetKey}
+              items={displayItems}
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-5"
+              renderItem={(item) => (isBookingsTab ? (
+                <ClientBookingCard
+                  key={item.id}
+                  booking={item}
+                  onViewDetails={handleViewBookingDetails}
+                />
               ) : isJobTab ? (
-                displayItems.map(job => (
-                  <JobCard
-                    key={job.id}
-                    job={job}
-                    onViewDetails={handleViewJobDetails}
-                    onMakePayment={handleMakePayment}
-                  />
-                ))
+                <JobCard
+                  key={item.id}
+                  job={item}
+                  onViewDetails={handleViewJobDetails}
+                  onMakePayment={handleMakePayment}
+                />
               ) : (
-                displayItems.map(hustle => (
-                  <HustleCard
-                    key={hustle.id}
-                    hustle={hustle}
-                    onViewDetails={handleViewHustleDetails}
-                  />
-                ))
-              )}
-            </div>
-            <PaginationBar page={currentPage} totalPages={totalPages} onChange={setPage} />
+                <HustleCard
+                  key={item.id}
+                  hustle={item}
+                  onViewDetails={handleViewHustleDetails}
+                />
+              ))}
+            />
+            <LoadMoreButton loadMore={list.loadMore} />
           </>
         )
       )}
@@ -463,8 +389,7 @@ export default function MyHustlesPage() {
         hustleId={selectedHustleId}
         hustle={selectedCreatedHustle}
         onCancelled={() => {
-          void refetchHustles()
-          void refetchJobs()
+          void refetch()
         }}
       />
 

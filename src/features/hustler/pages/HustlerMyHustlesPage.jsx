@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from 'react'
+﻿import { useCallback, useMemo, useState } from 'react'
 import { Bookmark, Share2, Star, AlertCircle, RefreshCw } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -12,6 +12,9 @@ import useUIStore from '../../../shared/store/ui.store.js'
 import { getApiMessage } from '../../../shared/utils/apiResponse.js'
 import HustlerHustleDetailPanel from '../components/HustlerHustleDetailPanel.jsx'
 import MyBookingsPanel from '../../booking/components/MyBookingsPanel.jsx'
+import { LOAD_MORE_PAGE_SIZE, useLoadMoreList } from '../../../shared/hooks/useLoadMoreList.js'
+import { LoadMoreButton } from '../../../shared/components/LoadMoreButton.jsx'
+import { WindowedList } from '../../../shared/components/WindowedList.jsx'
 
 const TABS = [
   { key: 'pending', label: 'Pending' },
@@ -143,6 +146,8 @@ function deriveApplicationJobId(application) {
     ?? null
 }
 
+const NO_ITEMS = []
+
 function extractItems(response) {
   return response?.data?.data?.items ?? response?.data?.items ?? response?.items ?? []
 }
@@ -243,48 +248,6 @@ const PAYMENT_STATUS_STYLES = {
   approved: { label: 'Paid', cls: 'bg-green-100 text-green-700', warning: false },
   paid: { label: 'Paid', cls: 'bg-green-100 text-green-700', warning: false },
   failed: { label: 'Payment Failed', cls: 'bg-red-100 text-red-700', warning: false },
-}
-
-const PAGE_SIZE = 12
-
-function PaginationBar({ page, totalPages, onChange }) {
-  if (totalPages <= 1) return null
-
-  const windowSize = 7
-  const start = Math.max(1, Math.min(page - Math.floor(windowSize / 2), totalPages - windowSize + 1))
-  const end = Math.min(totalPages, start + windowSize - 1)
-  const pages = Array.from({ length: end - start + 1 }, (_, index) => start + index)
-
-  return (
-    <div className="mt-8 flex items-center justify-center gap-2">
-      <button
-        type="button"
-        onClick={() => onChange(Math.max(1, page - 1))}
-        disabled={page === 1}
-        className="h-9 min-w-9 rounded-full border border-border px-3 text-[13px] font-semibold text-text-3 transition-all disabled:opacity-40"
-      >
-        Prev
-      </button>
-      {pages.map((value) => (
-        <button
-          key={value}
-          type="button"
-          onClick={() => onChange(value)}
-          className={`h-9 min-w-9 rounded-full px-3 text-[13px] font-semibold transition-all ${value === page ? 'bg-primary text-white' : 'border border-border text-text-3'}`}
-        >
-          {value}
-        </button>
-      ))}
-      <button
-        type="button"
-        onClick={() => onChange(Math.min(totalPages, page + 1))}
-        disabled={page === totalPages}
-        className="h-9 min-w-9 rounded-full border border-border px-3 text-[13px] font-semibold text-text-3 transition-all disabled:opacity-40"
-      >
-        Next
-      </button>
-    </div>
-  )
 }
 
 function JobMeta({ data }) {
@@ -506,7 +469,6 @@ function MyHustleCard({ item, type, onViewDetails, onToggleSave, isSaved }) {
 export default function HustlerMyHustlesPage() {
   const [searchParams] = useSearchParams()
   const [activeTab, setActiveTab] = useState('pending')
-  const [page, setPage] = useState(1)
   const [panelOpen, setPanelOpen] = useState(false)
   const [selectedView, setSelectedView] = useState(null)
   const [savedIds, setSavedIds] = useState(new Set())
@@ -521,104 +483,65 @@ export default function HustlerMyHustlesPage() {
   const isJobTab = ['pending', 'in_progress', 'completed'].includes(activeTab)
   const activeJobStatus = isJobTab ? activeTab : undefined
 
-  const {
-    data: jobsData,
-    isLoading: jobsLoading,
-    isError: jobsError,
-    refetch: refetchJobs,
-  } = useQuery({
-    queryKey: queryKeys.jobs.mine({ status: activeJobStatus, q: pageSearch || undefined, page, per_page: PAGE_SIZE }),
-    queryFn: () => jobsService.getJobs({ status: activeJobStatus, q: pageSearch || undefined, page, per_page: PAGE_SIZE }),
-    staleTime: 60 * 1000,
-    enabled: isJobTab,
+  const list = useLoadMoreList({
+    resetKey: `${activeTab}|${pageSearch}`,
+    usePage: (page) => {
+      const jobsParams = { status: activeJobStatus, q: pageSearch || undefined, page, per_page: LOAD_MORE_PAGE_SIZE }
+      const jobsQuery = useQuery({
+        queryKey: queryKeys.jobs.mine(jobsParams),
+        queryFn: () => jobsService.getJobs(jobsParams),
+        staleTime: 60 * 1000,
+        enabled: isJobTab,
+      })
+
+      const savedParams = { q: pageSearch || undefined, page, per_page: LOAD_MORE_PAGE_SIZE }
+      const savedQuery = useQuery({
+        queryKey: ['hustles', 'saved', savedParams],
+        queryFn: () => hustlesService.list({ saved: true, ...savedParams }),
+        staleTime: 60 * 1000,
+        enabled: activeTab === 'saved',
+      })
+
+      const reviewsParams = { target_type: 'artisan', review_subject_account_id: currentUser?.id, q: pageSearch || undefined, page, per_page: LOAD_MORE_PAGE_SIZE }
+      const reviewsQuery = useQuery({
+        queryKey: queryKeys.jobs.reviews(reviewsParams),
+        queryFn: () => hustlesService.getPublicReviews(reviewsParams),
+        staleTime: 60 * 1000,
+        enabled: activeTab === 'reviews' && Boolean(currentUser?.id),
+      })
+
+      const applicationsParams = { status: 'pending', q: pageSearch || undefined, page, per_page: LOAD_MORE_PAGE_SIZE }
+      const applicationsQuery = useQuery({
+        queryKey: queryKeys.hustles.applications(applicationsParams),
+        queryFn: () => hustlesService.getMyApplications(applicationsParams),
+        staleTime: 60 * 1000,
+        enabled: activeTab === 'applied',
+      })
+
+      const active = isJobTab ? jobsQuery : activeTab === 'applied' ? applicationsQuery : activeTab === 'saved' ? savedQuery : reviewsQuery
+      return {
+        ...active,
+        items: extractItems(active.data),
+        meta: active.data?.meta ?? active.data?.data?.meta ?? null,
+      }
+    },
   })
 
-  const {
-    data: savedData,
-    isLoading: savedLoading,
-    isError: savedError,
-    refetch: refetchSaved,
-  } = useQuery({
-    queryKey: ['hustles', 'saved', { q: pageSearch || undefined, page, per_page: PAGE_SIZE }],
-    queryFn: () => hustlesService.list({ saved: true, q: pageSearch || undefined, page, per_page: PAGE_SIZE }),
-    staleTime: 60 * 1000,
-    enabled: activeTab === 'saved',
-  })
-
-  const {
-    data: reviewsData,
-    isLoading: reviewsLoading,
-    isError: reviewsError,
-    refetch: refetchReviews,
-  } = useQuery({
-    queryKey: queryKeys.jobs.reviews({ target_type: 'artisan', review_subject_account_id: currentUser?.id, q: pageSearch || undefined, page, per_page: PAGE_SIZE }),
-    queryFn: () => hustlesService.getPublicReviews({ target_type: 'artisan', review_subject_account_id: currentUser?.id, q: pageSearch || undefined, page, per_page: PAGE_SIZE }),
-    staleTime: 60 * 1000,
-    enabled: activeTab === 'reviews' && Boolean(currentUser?.id),
-  })
-
-  const {
-    data: applicationsData,
-    isLoading: applicationsLoading,
-    isError: applicationsError,
-    refetch: refetchApplications,
-  } = useQuery({
-    queryKey: queryKeys.hustles.applications({ status: 'pending', q: pageSearch || undefined, page, per_page: PAGE_SIZE }),
-    queryFn: () => hustlesService.getMyApplications({ status: 'pending', q: pageSearch || undefined, page, per_page: PAGE_SIZE }),
-    staleTime: 60 * 1000,
-    enabled: activeTab === 'applied',
-  })
-
-  const jobs = extractItems(jobsData)
-  const savedHustles = extractItems(savedData)
-  const reviews = extractItems(reviewsData)
-  const applications = extractItems(applicationsData)
+  const jobs = isJobTab ? list.items : NO_ITEMS
+  const savedHustles = activeTab === 'saved' ? list.items : NO_ITEMS
+  const reviews = activeTab === 'reviews' ? list.items : NO_ITEMS
+  const applications = activeTab === 'applied' ? list.items : NO_ITEMS
   const appliedApplications = useMemo(
     () => applications.filter(isAppliedApplication),
     [applications]
   )
-  const activeMeta = isJobTab
-    ? (jobsData?.meta ?? jobsData?.data?.meta ?? null)
-    : activeTab === 'applied'
-      ? (applicationsData?.meta ?? applicationsData?.data?.meta ?? null)
-      : activeTab === 'saved'
-        ? (savedData?.meta ?? savedData?.data?.meta ?? null)
-        : (reviewsData?.meta ?? reviewsData?.data?.meta ?? null)
-  const currentPage = Number(activeMeta?.page ?? page) || page
-  const totalPages = Number(activeMeta?.total_pages ?? 0) || 0
-
-  useEffect(() => {
-    setPage(1)
-  }, [activeTab, pageSearch])
 
   const filteredJobs = useMemo(
     () => getJobsForActiveTab(jobs, activeTab),
     [jobs, activeTab]
   )
 
-  const isLoading = isJobTab
-    ? jobsLoading
-    : activeTab === 'applied'
-      ? applicationsLoading
-      : activeTab === 'saved'
-      ? savedLoading
-      : reviewsLoading
-
-  const isError = isJobTab
-    ? jobsError
-    : activeTab === 'applied'
-      ? applicationsError
-      : activeTab === 'saved'
-      ? savedError
-      : reviewsError
-
-  const refetch = isJobTab
-    ? refetchJobs
-    : activeTab === 'applied'
-      ? refetchApplications
-      : activeTab === 'saved'
-      ? refetchSaved
-      : refetchReviews
+  const { isLoading, isError, refetch } = list
 
   const handleViewDetails = useCallback((view) => {
     if (view?.type === 'application') {
@@ -739,10 +662,13 @@ export default function HustlerMyHustlesPage() {
             />
           ) : (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {reviews.map((review, index) => <ReviewItem key={review.id || index} review={review} />)}
-              </div>
-              <PaginationBar page={currentPage} totalPages={totalPages} onChange={setPage} />
+              <WindowedList
+                key={list.resetKey}
+                items={reviews}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
+                renderItem={(review, index) => <ReviewItem key={review.id || index} review={review} />}
+              />
+              <LoadMoreButton loadMore={list.loadMore} />
             </>
           )
         )}
@@ -757,8 +683,11 @@ export default function HustlerMyHustlesPage() {
             />
           ) : (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {savedHustles.map((hustle) => (
+              <WindowedList
+                key={list.resetKey}
+                items={savedHustles}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
+                renderItem={(hustle) => (
                   <MyHustleCard
                     key={hustle.id}
                     item={hustle}
@@ -767,9 +696,9 @@ export default function HustlerMyHustlesPage() {
                     onViewDetails={handleViewDetails}
                     onToggleSave={handleToggleSave}
                   />
-                ))}
-              </div>
-              <PaginationBar page={currentPage} totalPages={totalPages} onChange={setPage} />
+                )}
+              />
+              <LoadMoreButton loadMore={list.loadMore} />
             </>
           )
         )}
@@ -784,17 +713,20 @@ export default function HustlerMyHustlesPage() {
             />
           ) : (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {appliedApplications.map((application, index) => (
+              <WindowedList
+                key={list.resetKey}
+                items={appliedApplications}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
+                renderItem={(application, index) => (
                   <MyHustleCard
                     key={application.app_id || application.id || index}
                     item={application}
                     type="application"
                     onViewDetails={handleViewDetails}
                   />
-                ))}
-              </div>
-              <PaginationBar page={currentPage} totalPages={totalPages} onChange={setPage} />
+                )}
+              />
+              <LoadMoreButton loadMore={list.loadMore} />
             </>
           )
         )}
@@ -816,8 +748,11 @@ export default function HustlerMyHustlesPage() {
                   </p>
                 </div>
               )}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {filteredJobs.map((job, index) => (
+              <WindowedList
+                key={list.resetKey}
+                items={filteredJobs}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
+                renderItem={(job, index) => (
                   <MyHustleCard
                     key={job.id || index}
                     item={job}
@@ -826,9 +761,9 @@ export default function HustlerMyHustlesPage() {
                     onViewDetails={handleViewDetails}
                     onToggleSave={handleToggleSave}
                   />
-                ))}
-              </div>
-              <PaginationBar page={currentPage} totalPages={totalPages} onChange={setPage} />
+                )}
+              />
+              <LoadMoreButton loadMore={list.loadMore} />
             </div>
           )
         )}

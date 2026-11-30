@@ -1,8 +1,10 @@
-import { useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { formatMoney, formatEntryType, getWithdrawalStatusCopy, isRefundedWithdrawalStatus } from '../../walletData'
 import { useWalletEntries } from '../../wallet.hooks.js'
 import { useJobs } from '../../../../shared/hustles/jobs.hooks.js'
+import { LOAD_MORE_PAGE_SIZE, useLoadMoreList } from '../../../../shared/hooks/useLoadMoreList.js'
+import { LoadMoreButton } from '../../../../shared/components/LoadMoreButton.jsx'
+import { WindowedList } from '../../../../shared/components/WindowedList.jsx'
 
 function HustleRow({ item, currencyCode = 'NGN' }) {
   return (
@@ -84,62 +86,21 @@ const STATUS_CONFIG = {
   In_review: { color: '#3b82f6' },
 }
 
-const PAGE_SIZE = 8
-
-function PaginationControls({ page, totalPages, onChange, label }) {
-  if (totalPages <= 1) return null
-
-  const windowSize = 7
-  const start = Math.max(1, Math.min(page - Math.floor(windowSize / 2), totalPages - windowSize + 1))
-  const end = Math.min(totalPages, start + windowSize - 1)
-  const pageNumbers = Array.from({ length: end - start + 1 }, (_, index) => start + index)
-  const baseButtonClassName = 'flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface text-[13px] font-medium text-text-2 transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-50'
-
-  return (
-    <div className="mt-2 flex flex-col sm:flex-row flex-wrap items-center justify-center gap-1.5 border-t border-border py-5">
-      <span className="mr-2 text-[13px] text-text-3">
-        {label ?? `Showing page ${page} of ${totalPages} pages`}
-      </span>
-      <div className='flex flex-row flex-wrap  items-center justify-center gap-1.5'>
-        <button
-          onClick={() => onChange(Math.max(1, page - 1))}
-          className={`${baseButtonClassName} text-text-3`}
-          disabled={page === 1}
-        >
-          ‹
-        </button>
-        {pageNumbers.map((n) => (
-          <button
-            key={n}
-            onClick={() => onChange(n)}
-            className={`${baseButtonClassName} ${page === n ? 'bg-[var(--color-accent-gold)] font-bold text-[var(--color-primary-500)]' : 'bg-surface text-text-2'}`}
-          >
-            {n}
-          </button>
-        ))}
-        <button
-          onClick={() => onChange(Math.min(totalPages, page + 1))}
-          className={`${baseButtonClassName} bg-[var(--color-accent-gold)] font-bold text-[var(--color-primary-500)]`}
-          disabled={page === totalPages}
-        >
-          ›
-        </button>
-      </div>
-    </div>
-  )
-}
-
 export function WorkInProgressTab({ currencyCode = 'NGN' }) {
-  const [page, setPage] = useState(1)
-  const { data: jobs = [], isLoading } = useJobs({ status: 'in_progress', page, per_page: PAGE_SIZE })
-  const items = jobs.map((job) => ({
+  const list = useLoadMoreList({
+    resetKey: 'in_progress',
+    usePage: (page) => {
+      const query = useJobs({ status: 'in_progress', page, per_page: LOAD_MORE_PAGE_SIZE })
+      return { ...query, items: query.data ?? [], meta: query.data?.meta }
+    },
+  })
+  const { isLoading } = list
+  const items = list.items.map((job) => ({
     id: job.id,
     title: job.title || `Job #${job.id}`,
     amount: job.provider_net_estimate ?? job.total_amount_due ?? job.base_amount ?? 0,
     expected_completion_at: job.expected_completion_at || job.scheduled_start_at,
   }))
-  const totalPages = Number(jobs.meta?.total_pages ?? 0) || 0
-  const currentPage = Number(jobs.meta?.page ?? page) || page
 
   if (isLoading) {
     return (
@@ -153,25 +114,32 @@ export function WorkInProgressTab({ currencyCode = 'NGN' }) {
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-4 py-6 md:grid-cols-2">
-        {items.map((item) => (
+      <WindowedList
+        key={list.resetKey}
+        items={items}
+        className="grid grid-cols-1 gap-4 py-6 md:grid-cols-2"
+        renderItem={(item) => (
           <HustleRow
             key={item.id}
             item={item}
             currencyCode={currencyCode}
           />
-        ))}
-      </div>
-      <PaginationControls page={currentPage} totalPages={totalPages} onChange={setPage} />
+        )}
+      />
+      <LoadMoreButton loadMore={list.loadMore} />
     </>
   )
 }
 
 export function WorkInReviewTab({ currencyCode = 'NGN' }) {
-  const [page, setPage] = useState(1)
-  const { data: entries = [], isLoading } = useWalletEntries({ status: 'in_review', page, per_page: PAGE_SIZE })
-  const totalPages = Number(entries.meta?.total_pages ?? 0) || 0
-  const currentPage = Number(entries.meta?.page ?? page) || page
+  const list = useLoadMoreList({
+    resetKey: 'in_review',
+    usePage: (page) => {
+      const query = useWalletEntries({ status: 'in_review', page, per_page: LOAD_MORE_PAGE_SIZE })
+      return { ...query, items: query.data ?? [], meta: query.data?.meta }
+    },
+  })
+  const { isLoading, items: entries } = list
 
   if (isLoading) {
     return (
@@ -185,26 +153,32 @@ export function WorkInReviewTab({ currencyCode = 'NGN' }) {
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-4 py-6 md:grid-cols-2">
-        {entries.map((item) => (
+      <WindowedList
+        key={list.resetKey}
+        items={entries}
+        className="grid grid-cols-1 gap-4 py-6 md:grid-cols-2"
+        renderItem={(item) => (
           <HustleRow
             key={item.id}
             item={{ id: item.id, title: item.description, amount: item.amount }}
             currencyCode={currencyCode}
           />
-        ))}
-      </div>
-      <PaginationControls page={currentPage} totalPages={totalPages} onChange={setPage} />
+        )}
+      />
+      <LoadMoreButton loadMore={list.loadMore} />
     </>
   )
 }
 
 export function TransactionHistoryTab({ onViewDetails, currencyCode = 'NGN' }) {
-  const [page, setPage] = useState(1)
-  const { data: entries = [], isLoading } = useWalletEntries({ page, per_page: PAGE_SIZE })
-  const totalPages = Number(entries.meta?.total_pages ?? 0) || 0
-  const currentPage = Number(entries.meta?.page ?? page) || page
-  const totalEntries = Number(entries.meta?.total ?? 0) || 0
+  const list = useLoadMoreList({
+    resetKey: 'transactions',
+    usePage: (page) => {
+      const query = useWalletEntries({ page, per_page: LOAD_MORE_PAGE_SIZE })
+      return { ...query, items: query.data ?? [], meta: query.data?.meta }
+    },
+  })
+  const { isLoading, items: entries } = list
 
   const thStyle = {
     textAlign: 'left', fontSize: '13px', fontWeight: 600,
@@ -238,71 +212,74 @@ export function TransactionHistoryTab({ onViewDetails, currencyCode = 'NGN' }) {
                 <th style={thStyle}></th>
               </tr>
             </thead>
-            <tbody>
-              {entries.length === 0 ? (
+            {entries.length === 0 ? (
+              <tbody>
                 <tr>
                   <td colSpan={6} style={{ ...tdStyle, textAlign: 'center', color: 'var(--color-text-4)', padding: '40px' }}>
                     No transactions yet
                   </td>
                 </tr>
-              ) : entries.map((tx) => {
-                const statusKey = tx.status ? tx.status.charAt(0).toUpperCase() + tx.status.slice(1) : 'Pending'
-                const sc = STATUS_CONFIG[statusKey] || STATUS_CONFIG.Pending
-                // Withdrawal rows use the handoff status copy; only `paid` is success.
-                const isWithdrawal = String(tx.entry_type || '').toLowerCase() === 'withdrawal'
-                const rawStatus = String(tx.status || '').toLowerCase()
-                const statusLabel = isWithdrawal ? getWithdrawalStatusCopy(tx.status) : statusKey
-                const statusColor = isWithdrawal
-                  ? (rawStatus === 'paid' ? 'var(--color-success)' : isRefundedWithdrawalStatus(rawStatus) ? 'var(--color-error)' : sc.color)
-                  : sc.color
-                const date = tx.created_at
-                  ? new Date(tx.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-                  : '—'
+              </tbody>
+            ) : (
+              <WindowedList
+                key={list.resetKey}
+                as="tbody"
+                items={entries}
+                spacerColSpan={6}
+                renderItem={(tx) => {
+                  const statusKey = tx.status ? tx.status.charAt(0).toUpperCase() + tx.status.slice(1) : 'Pending'
+                  const sc = STATUS_CONFIG[statusKey] || STATUS_CONFIG.Pending
+                  // Withdrawal rows use the handoff status copy; only `paid` is success.
+                  const isWithdrawal = String(tx.entry_type || '').toLowerCase() === 'withdrawal'
+                  const rawStatus = String(tx.status || '').toLowerCase()
+                  const statusLabel = isWithdrawal ? getWithdrawalStatusCopy(tx.status) : statusKey
+                  const statusColor = isWithdrawal
+                    ? (rawStatus === 'paid' ? 'var(--color-success)' : isRefundedWithdrawalStatus(rawStatus) ? 'var(--color-error)' : sc.color)
+                    : sc.color
+                  const date = tx.created_at
+                    ? new Date(tx.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+                    : '—'
 
-                return (
-                  <tr
-                    key={tx.id}
-                    style={{ transition: 'background 0.15s' }}
-                    onMouseEnter={(event) => { event.currentTarget.style.background = 'var(--color-mist)' }}
-                    onMouseLeave={(event) => { event.currentTarget.style.background = 'transparent' }}
-                  >
-                    <td style={tdStyle}>{formatMoney(tx.amount, currencyCode)}</td>
-                    <td style={tdStyle}>{date}</td>
-                    <td style={tdStyle}>{tx.description || '—'}</td>
-                    <td style={tdStyle}>{formatEntryType(tx.entry_type)}</td>
-                    <td style={tdStyle}>
-                      <span style={{ color: statusColor, fontWeight: 600 }}>{statusLabel}</span>
-                    </td>
-                    <td style={{ ...tdStyle, textAlign: 'right' }}>
-                      <button
-                        onClick={() => onViewDetails(tx)}
-                        style={{
-                          background: 'var(--color-primary-btn)', color: 'white',
-                          border: 'none', borderRadius: '50px',
-                          padding: '7px 16px', fontSize: '12px', fontWeight: 700,
-                          cursor: 'pointer', fontFamily: 'var(--ff-body)',
-                          whiteSpace: 'nowrap', transition: 'background 0.2s',
-                        }}
-                        onMouseEnter={(event) => { event.currentTarget.style.background = 'var(--color-primary-sat)' }}
-                        onMouseLeave={(event) => { event.currentTarget.style.background = 'var(--color-primary-btn)' }}
-                      >
-                        View details
-                      </button>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
+                  return (
+                    <tr
+                      key={tx.id}
+                      style={{ transition: 'background 0.15s' }}
+                      onMouseEnter={(event) => { event.currentTarget.style.background = 'var(--color-mist)' }}
+                      onMouseLeave={(event) => { event.currentTarget.style.background = 'transparent' }}
+                    >
+                      <td style={tdStyle}>{formatMoney(tx.amount, currencyCode)}</td>
+                      <td style={tdStyle}>{date}</td>
+                      <td style={tdStyle}>{tx.description || '—'}</td>
+                      <td style={tdStyle}>{formatEntryType(tx.entry_type)}</td>
+                      <td style={tdStyle}>
+                        <span style={{ color: statusColor, fontWeight: 600 }}>{statusLabel}</span>
+                      </td>
+                      <td style={{ ...tdStyle, textAlign: 'right' }}>
+                        <button
+                          onClick={() => onViewDetails(tx)}
+                          style={{
+                            background: 'var(--color-primary-btn)', color: 'white',
+                            border: 'none', borderRadius: '50px',
+                            padding: '7px 16px', fontSize: '12px', fontWeight: 700,
+                            cursor: 'pointer', fontFamily: 'var(--ff-body)',
+                            whiteSpace: 'nowrap', transition: 'background 0.2s',
+                          }}
+                          onMouseEnter={(event) => { event.currentTarget.style.background = 'var(--color-primary-sat)' }}
+                          onMouseLeave={(event) => { event.currentTarget.style.background = 'var(--color-primary-btn)' }}
+                        >
+                          View details
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                }}
+              />
+            )}
           </table>
         </div>
       )}
 
-      <PaginationControls
-        page={currentPage}
-        totalPages={totalPages}
-        onChange={setPage}
-        label={totalEntries > 0 ? `Showing page ${currentPage} of ${totalPages} pages` : undefined}
-      />
+      <LoadMoreButton loadMore={list.loadMore} />
     </div>
   )
 }

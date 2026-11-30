@@ -1,9 +1,12 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, MapPin, Star } from 'lucide-react';
+import { MapPin, Star } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import '../css/DiscoverRoles.css';
 import { usePrimaryServices } from '../api/services.hooks.js';
+import { LOAD_MORE_PAGE_SIZE, useLoadMoreList } from '../../../shared/hooks/useLoadMoreList.js';
+import { LoadMoreButton } from '../../../shared/components/LoadMoreButton.jsx';
+import { WindowedList } from '../../../shared/components/WindowedList.jsx';
 
 function getLandingLocation(service = {}, provider = {}) {
     const primaryLocation = service?.raw?.location_text
@@ -41,32 +44,20 @@ const fallbackProviders = [
 const DiscoverRoles = () => {
     const navigate = useNavigate();
     const location = useLocation();
-    const sectionRef = useRef(null);
-    const [page, setPage] = useState(1);
-    const { data: primaryServicesData, isFetching } = usePrimaryServices(
-        { page },
-        { retry: false, placeholderData: keepPreviousData },
-    );
-
-    const meta = primaryServicesData?.meta ?? {};
-    const totalPages = Number(meta.total_pages) || 1;
-    const currentPage = Number(meta.page) || page;
-
-    const goToPage = (next) => {
-        if (next < 1 || next > totalPages || next === currentPage) return;
-        setPage(next);
-        sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    };
-
-    // Up to 5 page numbers around the current page.
-    const pageNumbers = useMemo(() => {
-        const size = Math.min(5, totalPages);
-        const start = Math.max(1, Math.min(currentPage - Math.floor(size / 2), totalPages - size + 1));
-        return Array.from({ length: size }, (_, index) => start + index);
-    }, [currentPage, totalPages]);
+    const list = useLoadMoreList({
+        resetKey: 'featured',
+        storeKey: 'home-featured',
+        usePage: (page) => {
+            const query = usePrimaryServices(
+                { page, per_page: LOAD_MORE_PAGE_SIZE },
+                { retry: false, placeholderData: keepPreviousData },
+            );
+            return { ...query, items: query.data?.items, meta: query.data?.meta };
+        },
+    });
 
     const providers = useMemo(() => {
-        const liveProviders = (primaryServicesData?.items ?? []).map((provider) => {
+        const liveProviders = list.items.map((provider) => {
             const service = provider?.primaryService ?? {};
             const categories = provider?.categoryNames?.length
                 ? provider.categoryNames
@@ -94,7 +85,7 @@ const DiscoverRoles = () => {
         });
 
         return liveProviders.length ? liveProviders : fallbackProviders;
-    }, [primaryServicesData]);
+    }, [list.items]);
 
     const openProfile = (provider) => {
         // Public provider profile lives on the service-details page (with the
@@ -107,7 +98,7 @@ const DiscoverRoles = () => {
     };
 
     return (
-        <section ref={sectionRef} className="w-full bg-[var(--color-green-dark)] py-10 pb-[60px] flex justify-center">
+        <section className="w-full bg-[var(--color-green-dark)] py-10 pb-[60px] flex justify-center">
             <div className="w-full bg-[var(--color-green-deep)] py-[38px] px-[24px] pb-[60px] relative xl:py-8 xl:px-9 xl:pb-14 lg:py-7 lg:px-7 lg:pb-12 md:w-full md:py-6 md:px-5 md:pb-10">
 
                 {/* Header */}
@@ -123,8 +114,11 @@ const DiscoverRoles = () => {
                 </div>
 
                 {/* Providers Grid */}
-                <div className={`grid grid-cols-3 gap-[27px] w-full max-w-[1440px] mx-auto transition-opacity xl:gap-6 xl:grid-cols-4 lg:grid-cols-4 lg:gap-5 md:grid-cols-3 md:gap-[18px] max-sm:grid-cols-1 max-sm:gap-4 max-sm:max-w-[420px] ${isFetching ? 'opacity-60' : ''}`}>
-                    {providers.map((provider) => (
+                <WindowedList
+                    key={list.resetKey}
+                    items={providers}
+                    className="grid grid-cols-3 gap-[27px] w-full max-w-[1440px] mx-auto xl:gap-6 xl:grid-cols-4 lg:grid-cols-4 lg:gap-5 md:grid-cols-3 md:gap-[18px] max-sm:grid-cols-1 max-sm:gap-4 max-sm:max-w-[420px]"
+                    renderItem={(provider) => (
                         <article
                             key={provider.id}
                             className="group bg-white rounded-[16px] p-5 flex flex-col cursor-pointer transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_14px_34px_rgba(0,15,31,0.14)] max-sm:p-[18px]"
@@ -207,27 +201,10 @@ const DiscoverRoles = () => {
                                 View Profile
                             </button>
                         </article>
-                    ))}
-                </div>
+                    )}
+                />
 
-                {totalPages > 1 && (
-                    <nav aria-label="Professionals pagination" className="mt-10 flex flex-wrap items-center justify-center gap-2">
-                        <button type="button" disabled={currentPage <= 1} onClick={() => goToPage(currentPage - 1)} aria-label="Previous page"
-                            className="flex h-10 min-w-10 items-center justify-center rounded-full px-3 text-[14px] font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed bg-white/10 text-white hover:bg-white/20">
-                            <ChevronLeft size={18} />
-                        </button>
-                        {pageNumbers.map((number) => (
-                            <button key={number} type="button" onClick={() => goToPage(number)} aria-current={number === currentPage ? 'page' : undefined}
-                                className={`flex h-10 min-w-10 items-center justify-center rounded-full px-3 text-[14px] font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed ${number === currentPage ? 'bg-[var(--color-orange)] text-[#050505]' : 'bg-white/10 text-white hover:bg-white/20'}`}>
-                                {number}
-                            </button>
-                        ))}
-                        <button type="button" disabled={currentPage >= totalPages} onClick={() => goToPage(currentPage + 1)} aria-label="Next page"
-                            className="flex h-10 min-w-10 items-center justify-center rounded-full px-3 text-[14px] font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed bg-white/10 text-white hover:bg-white/20">
-                            <ChevronRight size={18} />
-                        </button>
-                    </nav>
-                )}
+                <LoadMoreButton loadMore={list.loadMore} tone="dark" />
             </div>
         </section>
     );
