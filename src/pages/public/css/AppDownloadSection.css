@@ -1,0 +1,249 @@
+.app-dl {
+  width: 100%;
+  background: var(--color-green-dark);
+  padding: 48px 16px;
+}
+
+.app-dl-panel {
+  position: relative;
+  max-width: 1200px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px;
+  padding: 40px 24px 0;
+  border-radius: 28px;
+  background: var(--color-green-deep);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.app-dl-panel::after {
+  content: '';
+  position: absolute;
+  top: -140px;
+  left: -140px;
+  width: 360px;
+  height: 360px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 0 60px rgba(255, 255, 255, 0.02), 0 0 0 120px rgba(255, 255, 255, 0.015);
+  z-index: -1;
+}
+
+.app-dl-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.app-dl-heading {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.app-dl-accent {
+  background: var(--color-gold-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.app-dl-subtitle {
+  margin: 16px 0 0;
+  max-width: 460px;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.app-dl-benefits {
+  list-style: none;
+  margin: 28px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.app-dl-benefits li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 17px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.app-dl-benefit-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: rgba(222, 183, 81, 0.16);
+  color: var(--color-secondary);
+}
+
+.app-dl-stores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 32px;
+  width: 100%;
+}
+
+.app-dl-stores .store-button {
+  width: auto;
+  flex: 1 1 150px;
+  max-width: 210px;
+  min-height: 56px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.app-dl-stores .store-button:hover {
+  background-color: #000000;
+  border-color: var(--color-secondary);
+}
+
+.app-dl-stores .store-button:focus-visible {
+  outline: 3px solid var(--color-secondary);
+  outline-offset: 3px;
+}
+
+.app-dl-visual {
+  position: relative;
+  height: 420px;
+  display: flex;
+  justify-content: center;
+}
+
+.app-dl-stage {
+  position: relative;
+  width: 100%;
+  max-width: 312px;
+  height: 100%;
+}
+
+.app-dl-stage::before {
+  content: '';
+  position: absolute;
+  top: 5%;
+  left: 50%;
+  width: 150%;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(246, 222, 131, 0.22) 0%, rgba(246, 222, 131, 0.06) 45%, rgba(246, 222, 131, 0) 70%);
+  z-index: -1;
+}
+
+.app-dl-phone {
+  position: absolute;
+  margin: 0;
+  padding: 8px;
+  border-radius: 36px;
+  background: linear-gradient(160deg, #1d2422 0%, #050807 100%);
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.08),
+    0 30px 60px rgba(0, 0, 0, 0.45);
+}
+
+.app-dl-phone.is-front {
+  top: 0;
+  right: 0;
+  width: 67%;
+  z-index: 2;
+}
+
+.app-dl-phone.is-back {
+  top: 48px;
+  left: 0;
+  width: 58%;
+  transform: rotate(-6deg);
+  opacity: 0.92;
+  z-index: 1;
+}
+
+.app-dl-shot {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 28px;
+}
+
+@media (min-width: 768px) {
+  .app-dl {
+    padding: 72px 40px;
+  }
+
+  .app-dl-panel {
+    padding: 56px 48px 0;
+    border-radius: 32px;
+  }
+
+  .app-dl-heading {
+    font-size: 46px;
+  }
+
+  .app-dl-subtitle {
+    font-size: 18px;
+  }
+
+  .app-dl-visual {
+    height: 480px;
+  }
+
+  .app-dl-stage {
+    max-width: 440px;
+  }
+
+  .app-dl-phone.is-front {
+    width: 59%;
+  }
+
+  .app-dl-phone.is-back {
+    top: 64px;
+    width: 52%;
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-dl {
+    padding: 96px 70px;
+  }
+
+  .app-dl-panel {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    align-items: end;
+    gap: 32px;
+    padding: 72px 72px 0;
+  }
+
+  .app-dl-copy {
+    padding-bottom: 72px;
+  }
+
+  .app-dl-heading {
+    font-size: 56px;
+  }
+
+  .app-dl-visual {
+    height: 540px;
+  }
+
+  .app-dl-stage {
+    max-width: 470px;
+  }
+
+  .app-dl-phone.is-back {
+    top: 72px;
+  }
+}

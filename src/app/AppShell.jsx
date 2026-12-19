@@ -3,28 +3,45 @@ import { NavLink, Outlet, useLocation, useNavigate, Link } from 'react-router-do
 import {
   Home, Briefcase, MessageSquare,
   Settings, LogOut, Search, Bell, ChevronDown,
-  SlidersHorizontal, Menu, X, Sun, Moon, Wallet
+  SlidersHorizontal, Menu, X, Sun, Moon, Wallet, Gift, UserRoundCheck
 } from 'lucide-react'
 import { useSignOut } from '../features/auth/auth.hooks.js'
 import { authService } from '../features/auth/auth.service.js'
 import useAuthStore from '../features/auth/auth.store.js'
 import { HustleLogo } from '../shared/components/HustleLogo.jsx'
-import ToastContainer from '../shared/components/ToastContainer.jsx'
 import { NotificationPanel } from '../shared/components/NotificationPanel.jsx'
 import { useTheme } from '../shared/hooks/useTheme.js'
 import { useNotifications, useMarkNotificationRead } from '../features/notifications/notifications.hooks.js'
 import { logAuthDebug } from '../features/auth/authDebug.js'
 import { storage } from '../services/storage.js'
+import { IS_PREVIEW } from '../shared/lib/preview.js'
+
+const REWARD_ITEMS = [
+  { to: '/refer', label: 'Refer & Earn', icon: Gift },
+  ...(IS_PREVIEW ? [{ to: '/field-agent', label: 'Field Agent', icon: UserRoundCheck }] : []),
+]
+
+const PAGE_TITLES = {
+  '/refer': 'Refer & Earn',
+  '/refer/people': 'Your referrals',
+  '/refer/payouts': 'Payout history',
+  '/field-agent': 'Field Agent',
+  '/field-agent/sign-ups': 'Your sign-ups',
+  '/field-agent/payouts': 'Payout history',
+}
 
 const NAV_ITEMS_COMPANY = [
   { to: '/feed', label: 'Home', icon: Home },
   { to: '/my-hustles', label: 'Hustle Posts', icon: Briefcase },
+  ...REWARD_ITEMS,
+  { to: '/settings', label: 'Settings', icon: Settings },
 ]
 
 const NAV_ITEMS_CLIENT = [
   { to: '/feed', label: 'Home', icon: Home },
   { to: '/my-hustles', label: 'Hustle Posts', icon: Briefcase },
   { to: '/messages', label: 'Messages', icon: MessageSquare },
+  ...REWARD_ITEMS,
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 
@@ -33,6 +50,7 @@ const NAV_ITEMS_ARTISAN = [
   { to: '/bookings', label: 'My Hustles', icon: Briefcase },
   { to: '/messages', label: 'Messages', icon: MessageSquare },
   { to: '/wallet', label: 'My Wallet', icon: Wallet },
+  ...REWARD_ITEMS,
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 
@@ -311,7 +329,7 @@ export default function AppShell() {
         />
       </aside>
 
-      <main className="flex-1 flex flex-col min-w-0 overflow-hidden py-5.5">
+      <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <header className="shrink-0 h-16 lg:h-18 flex items-center justify-between px-2 sm:px-6 lg:px-8 bg-white dark:bg-surface border-b border-border z-10">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -324,7 +342,7 @@ export default function AppShell() {
 
             <div className="hidden sm:block min-w-0">
               <p className="text-[15px] font-bold text-text-1 truncate">
-                Welcome {user?.first_name || 'User'}
+                {PAGE_TITLES[location.pathname] ?? `Welcome ${user?.first_name || 'User'}`}
               </p>
             </div>
           </div>
@@ -386,7 +404,6 @@ export default function AppShell() {
         </header>
 
         <div className="flex-1 overflow-y-auto scroll-smooth [scrollbar-width:none] relative">
-          <ToastContainer />
           <NotificationPanel
             isOpen={notificationsOpen}
             onClose={() => setNotificationsOpen(false)}

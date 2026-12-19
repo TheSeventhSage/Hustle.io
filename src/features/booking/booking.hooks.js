@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { getVerifyOutcome } from './bookingCheckout.js'
 import { bookingService } from './booking.service.js'
 import useUIStore from '../../shared/store/ui.store.js'
 
@@ -133,7 +134,7 @@ export function useInitializePayment() {
  */
 export function useVerifyPayment() {
     const queryClient = useQueryClient()
-    const { toastSuccess, toastError } = useUIStore()
+    const { toastSuccess, toastError, toastInfo } = useUIStore()
 
     return useMutation({
         mutationFn: (reference) => bookingService.verifyPayment(reference),
@@ -142,7 +143,8 @@ export function useVerifyPayment() {
             toastSuccess('Payment verified successfully!')
         },
         onError(err) {
-            toastError(err?.message ?? 'Payment verification failed.')
+            if (getVerifyOutcome(err) === 'pending') toastInfo("Payment being checked. Don't pay again.")
+            else toastError(err?.message ?? 'Payment verification failed.')
         },
     })
 }

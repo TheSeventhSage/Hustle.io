@@ -1,6 +1,7 @@
 import { Info, Lock } from 'lucide-react'
 import { formatDurationMinutes } from '../../../shared/lib/format.js'
-import { formatSlotDateTime } from '../customerBooking.utils.js'
+import { PromoSection } from '../../promo/index.js'
+import { formatMoney, formatSlotDateTime } from '../customerBooking.utils.js'
 import { PriceBreakdown } from './PriceBreakdown.jsx'
 import { Card, CardTitle, Eyebrow, InlineError, PrimaryButton, SecondaryButton, StepActions } from './BookingUI.jsx'
 
@@ -31,6 +32,7 @@ export function ReviewStep({
   providerName,
   cityName,
   quote,
+  isCheckout,
   viewer,
   actionError,
   isPreparing,
@@ -39,6 +41,7 @@ export function ReviewStep({
   onBack,
   onAuth,
   onSubmit,
+  onPay,
 }) {
   const pricing = quote.data?.pricing ?? null
   const location = [draft.service_location_text?.trim(), cityName].filter(Boolean).join(', ')
@@ -60,6 +63,8 @@ export function ReviewStep({
         {draft.special_instructions?.trim() && <ReviewRow label="Notes" value={draft.special_instructions.trim()} onEdit={() => onEdit('location')} />}
         <ReviewRow label="Booking insurance" value={draft.insurance_selected ? 'Added' : 'Not added'} onEdit={() => onEdit('location')} />
       </div>
+
+      {isCheckout && <PromoSection promotion={quote.data?.promotion} pricing={pricing} notchClass="bg-[#efffee]" className="mt-5 text-[#050505]" />}
 
       <div className="mt-5 rounded-[12px] bg-white p-4 sm:p-5">
         <div className="mb-1 text-[13px] font-black text-[#050505]">Price</div>
@@ -88,8 +93,8 @@ export function ReviewStep({
         </>
       ) : viewer.isAuthenticated ? (
         <StepActions onBack={onBack}>
-          <PrimaryButton onClick={onSubmit} pending={isPreparing || isSubmitting} disabled={!canSubmit} className="w-full sm:w-auto sm:min-w-[230px]">
-            {isSubmitting ? 'Redirecting to payment…' : 'Book & Pay Now'}
+          <PrimaryButton onClick={isCheckout ? onPay : onSubmit} pending={isPreparing || isSubmitting} disabled={!canSubmit} className="w-full sm:w-auto sm:min-w-[230px]">
+            {isCheckout ? `Pay ${formatMoney(pricing?.total_amount, pricing?.currency_code)}` : 'Book & Pay Now'}
           </PrimaryButton>
         </StepActions>
       ) : (

@@ -88,15 +88,15 @@ const useAuthStore = create(
 
         // ── Selectors (derived) ──────────────────────────
         get role() {
-          return get().user?.role ?? null  // 'creator' | 'hustler' | null
+          return get()?.user?.role ?? null  // 'creator' | 'hustler' | null
         },
 
         get isCreator() {
-          return get().user?.role === 'client' || get().user?.role === 'company'
+          return get()?.user?.role === 'client' || get()?.user?.role === 'company'
         },
 
         get isHustler() {
-          return get().user?.role === 'artisan'
+          return get()?.user?.role === 'artisan'
         },
       }),
       {

@@ -1,3 +1,4 @@
+import { createIdempotencyKey, toCheckoutError } from './bookingCheckout.js'
 import { apiClient } from '../../services/api.client.js'
 
 /**
@@ -98,9 +99,10 @@ export const bookingService = {
   async initializePayment(id, data = {}) {
     const response = await apiClient(`/bookings/${id}/payment/initialize`, {
       method: 'POST',
+      headers: { 'X-Idempotency-Key': createIdempotencyKey(`booking-${id}`) },
       body: data,
     })
-    if (response?.error) throw response.error
+    if (response?.error) throw toCheckoutError(response, 'Failed to initialize payment.')
     return response
   },
 
@@ -109,8 +111,8 @@ export const bookingService = {
    * @param {string} reference
    */
   async verifyPayment(reference) {
-    const response = await apiClient(`/payments/${reference}/verify`, { method: 'POST' })
-    if (response?.error) throw response.error
+    const response = await apiClient(`/payments/${encodeURIComponent(reference)}/verify`, { method: 'POST', body: {} })
+    if (response?.error) throw toCheckoutError(response, 'Payment verification failed.')
     return response
   },
 

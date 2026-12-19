@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Search, MapPin, Wallet, ChevronDown, Menu, X } from 'lucide-react';
 import SubHeader from './components/SubHeader';
 import HeroSection from './components/HeroSection';
+import { StoreLink } from './components/StoreLink.jsx';
 import './css/ServicesJobListPage.css';
 import { useMarketplaceCategories } from './api/services.hooks.js';
 import { locationService } from '../../shared/api/location.service.js';
@@ -306,24 +307,8 @@ const ServicesJobListPage = () => {
                                 <h2 className="download-title">Download Our App</h2>
                                 <p className="download-subtitle">Get the best experience</p>
                                 <div className="download-buttons">
-                                    <a href="#" className="store-button">
-                                        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-                                            <path d="M3 20.5v-17c0-.59.34-1.11.84-1.35L13.69 12l-9.85 9.85c-.5-.24-.84-.76-.84-1.35zm13.81-5.38L6.05 21.34l8.49-8.49 2.27 2.27zm2.49-1.27l-2.49 1.24-2.45-2.45 2.45-2.45 2.49 1.24c.61.31.61 1.16 0 1.47zM6.05 2.66l10.76 6.22-2.27 2.27L6.05 2.66z" />
-                                        </svg>
-                                        <div className="store-text">
-                                            <span className="store-label">GET IT ON</span>
-                                            <span className="store-name">Google Play</span>
-                                        </div>
-                                    </a>
-                                    <a href="#" className="store-button">
-                                        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-                                            <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z" />
-                                        </svg>
-                                        <div className="store-text">
-                                            <span className="store-label">Download on the</span>
-                                            <span className="store-name">App Store</span>
-                                        </div>
-                                    </a>
+                                    <StoreLink store="google" />
+                                    <StoreLink store="apple" />
                                 </div>
                             </div>
                         </aside>
@@ -373,71 +358,71 @@ const ServicesJobListPage = () => {
                                         items={jobs}
                                         className="job-cards-list"
                                         renderItem={(job) => (
-                                        <article key={job.id} className="job-card" onClick={() => openJob(job)}>
-                                            {/* <span className="time-badge">{job.rating ? `★ ${Number(job.rating).toFixed(1)}` : 'Not rated'}</span> */}
-                                            <div className="job-card-image">
-                                                <img src={job.image} alt={job.name} />
-                                            </div>
-
-                                            <div className="job-card-content">
-                                                <h3 className="job-title">{job.name}</h3>
-
-                                                <div className="job-tags">
-                                                    {job.tags.map((tag, index) => (
-                                                        <span key={index} className="job-tag">{tag}</span>
-                                                    ))}
+                                            <article key={job.id} className="job-card" onClick={() => openJob(job)}>
+                                                {/* <span className="time-badge">{job.rating ? `★ ${Number(job.rating).toFixed(1)}` : 'Not rated'}</span> */}
+                                                <div className="job-card-image">
+                                                    <img src={job.image} alt={job.name} />
                                                 </div>
 
-                                                <div className="job-meta">
-                                                    <span className="meta-item">
-                                                        <MapPin size={13} />
-                                                        <span className="meta-text">{job.location}</span>
-                                                    </span>
-                                                    <span className="meta-item">
-                                                        <span className="meta-text">{job.servicesCount} service{job.servicesCount === 1 ? '' : 's'} available</span>
-                                                    </span>
+                                                <div className="job-card-content">
+                                                    <h3 className="job-title">{job.name}</h3>
+
+                                                    <div className="job-tags">
+                                                        {job.tags.map((tag, index) => (
+                                                            <span key={index} className="job-tag">{tag}</span>
+                                                        ))}
+                                                    </div>
+
+                                                    <div className="job-meta">
+                                                        <span className="meta-item">
+                                                            <MapPin size={13} />
+                                                            <span className="meta-text">{job.location}</span>
+                                                        </span>
+                                                        <span className="meta-item">
+                                                            <span className="meta-text">{job.servicesCount} service{job.servicesCount === 1 ? '' : 's'} available</span>
+                                                        </span>
+                                                    </div>
+
+                                                    {job.featuredService && (
+                                                        <p className="meta-text" style={{ fontSize: 13, color: '#5e625f', margin: 0, whiteSpace: 'normal' }}>
+                                                            Featured service: <strong style={{ color: '#050505', fontWeight: 700 }}>{job.featuredService}</strong>
+                                                        </p>
+                                                    )}
+
+                                                    <p className="job-description">{job.description}</p>
                                                 </div>
 
-                                                {job.featuredService && (
-                                                    <p className="meta-text" style={{ fontSize: 13, color: '#5e625f', margin: 0, whiteSpace: 'normal' }}>
-                                                        Featured service: <strong style={{ color: '#050505', fontWeight: 700 }}>{job.featuredService}</strong>
-                                                    </p>
-                                                )}
+                                                <div className="job-card-right">
 
-                                                <p className="job-description">{job.description}</p>
-                                            </div>
+                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 16, fontWeight: 800, color: 'var(--color-green-dark)', whiteSpace: 'nowrap' }}>
+                                                        <Wallet size={15} /> {job.price}
+                                                    </span>
 
-                                            <div className="job-card-right">
-
-                                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 16, fontWeight: 800, color: 'var(--color-green-dark)', whiteSpace: 'nowrap' }}>
-                                                    <Wallet size={15} /> {job.price}
-                                                </span>
-
-                                                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
-                                                    {job.bookServiceId && (
+                                                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
+                                                        {job.bookServiceId && (
+                                                            <button
+                                                                className="job-details-btn"
+                                                                onClick={(event) => {
+                                                                    event.stopPropagation();
+                                                                    navigate(buildBookingPath(job.bookServiceId));
+                                                                }}
+                                                            >
+                                                                Book now
+                                                            </button>
+                                                        )}
                                                         <button
-                                                            className="job-details-btn"
+                                                            type="button"
+                                                            style={OUTLINE_BTN}
                                                             onClick={(event) => {
                                                                 event.stopPropagation();
-                                                                navigate(buildBookingPath(job.bookServiceId));
+                                                                openJob(job);
                                                             }}
                                                         >
-                                                            Book now
+                                                            View Profile
                                                         </button>
-                                                    )}
-                                                    <button
-                                                        type="button"
-                                                        style={OUTLINE_BTN}
-                                                        onClick={(event) => {
-                                                            event.stopPropagation();
-                                                            openJob(job);
-                                                        }}
-                                                    >
-                                                        View Profile
-                                                    </button>
+                                                    </div>
                                                 </div>
-                                            </div>
-                                        </article>
+                                            </article>
                                         )}
                                     />
                                 )}

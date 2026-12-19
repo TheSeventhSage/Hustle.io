@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useState, useEffect, useRef } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus, AlertCircle, RefreshCw } from 'lucide-react'
 import { EmptyState } from '../../../shared/components/EmptyState.jsx'
 import { HustleCard } from '../components/HustleCard.jsx'
@@ -10,17 +10,19 @@ import { CreateHustleModal } from '../components/CreateHustleModal.jsx'
 import useHustlesStore from '../hustles.store.js'
 import { Button } from '../../../shared/components/Button.jsx'
 import { useMyHustles, useJobs } from '../hustles.hooks.js'
-import { useMyBookings, useVerifyPayment } from '../../booking/booking.hooks.js'
+import { useMyBookings } from '../../booking/booking.hooks.js'
 import { useInitializeJobPayment, useVerifyJobPayment } from '../../../shared/hustles/jobs.hooks.js'
 import ClientBookingCard from '../../booking/components/ClientBookingCard.jsx'
 import ClientBookingDetailModal from '../../booking/components/ClientBookingDetailModal.jsx'
 import useUIStore from '../../../shared/store/ui.store.js'
 import { PAYMENT_SESSION_TYPES, getPaymentReferenceFromSearchParams, isCompletedPaymentStatus, reconcileStoredPayment, runPaymentFlow } from '../../../shared/utils/paymentFlow.js'
 import { useDirectBookingPaymentCallback } from '../../booking/directBookingPayment.js'
+import { BookingConfirmedModal, PaymentCheckModal } from '../../booking/components/BookingConfirmedModal.jsx'
 import { LOAD_MORE_PAGE_SIZE, useLoadMoreList } from '../../../shared/hooks/useLoadMoreList.js'
 import { LoadMoreButton } from '../../../shared/components/LoadMoreButton.jsx'
 import { WindowedList } from '../../../shared/components/WindowedList.jsx'
-// import { storage } from '../../../services/storage.js' // reserved — see booking reconciliation note below
+import { storage } from '../../../services/storage.js'
+import { checkoutService, getVerifyOutcome } from '../../booking/bookingCheckout.js'
 
 // Tab definitions — "open" uses /hustles (my hustles), "bookings" uses /bookings, the rest use /jobs
 const STATUS_TABS = [
@@ -45,21 +47,18 @@ export default function MyHustlesPage() {
     openCreateModal,
   } = useHustlesStore()
 
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { toastSuccess, toastError, toastInfo } = useUIStore()
-  const verifyBookingPayment = useVerifyPayment()
   const verifyJobPayment = useVerifyJobPayment()
   const pageSearch = searchParams.get('q')?.trim() || ''
 
   // Runs immediately when Paystack redirects back with ?reference=…
   // Verifies the direct booking payment and shows a toast with the result.
-  useDirectBookingPaymentCallback({
-    onSuccess: ({ bookingId }) => {
+  const paymentCheck = useDirectBookingPaymentCallback({
+    onSuccess: ({ bookingId, providerName, pricing }) => {
       setActiveTab('bookings')
-      if (bookingId) {
-        setSelectedBookingId(bookingId)
-        setBookingDetailOpen(true)
-      }
+      setConfirmedBooking({ bookingId, providerName, pricing })
     },
   })
 
@@ -68,6 +67,9 @@ export default function MyHustlesPage() {
   const [selectedJobId, setSelectedJobId] = useState(null)
   const [bookingDetailOpen, setBookingDetailOpen] = useState(false)
   const [selectedBookingId, setSelectedBookingId] = useState(null)
+  const [confirmedBooking, setConfirmedBooking] = useState(null)
+  const bookingReferenceRef = useRef(null)
+  const [otherCheck, setOtherCheck] = useState(null)
 
   const initializePayment = useInitializeJobPayment()
 
@@ -145,6 +147,24 @@ export default function MyHustlesPage() {
   const handleCloseBookingDetail = () => {
     setBookingDetailOpen(false)
     setSelectedBookingId(null)
+  }
+
+  const recheckOther = async () => {
+    const reference = otherCheck?.reference
+    if (!reference) return
+    setOtherCheck({ phase: 'verifying', reference })
+    try {
+      const data = await checkoutService.verify(reference)
+      refetch()
+      if (isCompletedPaymentStatus(data?.status ?? data?.payment_status)) {
+        setOtherCheck(null)
+        toastSuccess('Payment verified!')
+      } else {
+        setOtherCheck({ phase: 'pending', reference })
+      }
+    } catch (error) {
+      setOtherCheck({ phase: getVerifyOutcome(error), reference, message: error?.message })
+    }
   }
 
   const startJobPayment = async (jobId) => {
@@ -228,8 +248,9 @@ export default function MyHustlesPage() {
         sessionType: PAYMENT_SESSION_TYPES.booking,
         searchParams,
         setSearchParams,
-        verifyPayment: (reference) => verifyBookingPayment.mutateAsync(reference),
+        verifyPayment: (reference) => checkoutService.verify(reference),
         onSuccess: async ({ pendingPayment, status }) => {
+          refetch()
           if (isCompletedPaymentStatus(status)) {
             toastSuccess('Payment successful! The artisan can now begin work.')
           } else {
@@ -246,18 +267,22 @@ export default function MyHustlesPage() {
           }
         },
         onError: async (error) => {
-          toastError(error?.message ?? 'Payment verification failed. Please contact support.')
+          setOtherCheck({ phase: getVerifyOutcome(error), reference: paymentRef, message: error?.message })
         },
       })
       return
     }
 
+    if (storage.payments.getSession('booking')?.reference === paymentRef) bookingReferenceRef.current = paymentRef
+    if (bookingReferenceRef.current === paymentRef) return
+
     void reconcileStoredPayment({
       sessionType: PAYMENT_SESSION_TYPES.hustle,
       searchParams,
       setSearchParams,
-      verifyPayment: (reference) => verifyJobPayment.mutateAsync(reference),
+      verifyPayment: (reference) => checkoutService.verify(reference),
       onSuccess: async ({ pendingPayment, status }) => {
+        refetch()
         if (isCompletedPaymentStatus(status)) {
           toastSuccess('Payment successful! The hustler can now begin work.')
         } else {
@@ -274,11 +299,11 @@ export default function MyHustlesPage() {
         }
       },
       onError: async (error) => {
-        toastError(error?.message ?? 'Payment verification failed. Please contact support.')
+        setOtherCheck({ phase: getVerifyOutcome(error), reference: paymentRef, message: error?.message })
       },
     })
     return
-  }, [activeTab, searchParams, setSearchParams, toastError, toastSuccess, verifyBookingPayment, verifyJobPayment])
+  }, [activeTab, searchParams, setSearchParams, toastError, toastSuccess, refetch])
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 mx-auto">
@@ -403,6 +428,30 @@ export default function MyHustlesPage() {
         bookingId={selectedBookingId}
         isOpen={bookingDetailOpen}
         onClose={handleCloseBookingDetail}
+      />
+
+      <PaymentCheckModal
+        phase={otherCheck?.phase ?? paymentCheck.phase}
+        reference={otherCheck?.reference ?? paymentCheck.reference}
+        message={otherCheck?.message ?? paymentCheck.errorMessage}
+        onCheck={otherCheck ? recheckOther : paymentCheck.checkAgain}
+        onClose={otherCheck ? () => setOtherCheck(null) : paymentCheck.dismiss}
+      />
+
+      <BookingConfirmedModal
+        open={Boolean(confirmedBooking)}
+        providerName={confirmedBooking?.providerName}
+        pricing={confirmedBooking?.pricing}
+        onClose={() => setConfirmedBooking(null)}
+        onHome={() => navigate('/feed')}
+        onView={() => {
+          const bookingId = confirmedBooking?.bookingId
+          setConfirmedBooking(null)
+          if (bookingId) {
+            setSelectedBookingId(bookingId)
+            setBookingDetailOpen(true)
+          }
+        }}
       />
     </div>
   )

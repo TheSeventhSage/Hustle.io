@@ -7,6 +7,7 @@ import useAuthStore from './auth.store.js'
 import useUIStore from '../../shared/store/ui.store.js'
 import { queryKeys } from '../../services/query-keys.js'
 import { storage } from '../../services/storage.js'
+import { clearPendingReferral } from '../referrals/referral.storage.js'
 // import { getApiMessage } from '../../shared/utils/apiResponse.js'
 
 // ── Queries ──────────────────────────────────────────────
@@ -220,6 +221,7 @@ export function useTokenSessionBootstrap() {
 
       storage.setToken(token)
       const { user } = await authService.getMe(token)
+      clearPendingReferral()
       return { token, user }
     },
     onSuccess(data) {

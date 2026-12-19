@@ -14,12 +14,16 @@ import { Button } from '../../../../shared/components/Button.jsx'
 import { PAYMENT_SESSION_TYPES, isCompletedPaymentStatus, runPaymentFlow } from '../../../../shared/utils/paymentFlow.js'
 import { publicProfileService } from '../../../../shared/api/publicProfile.service.js'
 import { queryKeys } from '../../../../services/query-keys.js'
+import { usePaymentQuote } from '../../../booking/bookingCheckout.js'
+import { PricingRows, PromoSection } from '../../../promo/index.js'
 import { firstDefined, getProfileDisplayName, getProfileLocation } from '../../../../shared/lib/normalize.js'
 
 export function ApplicantDetailView({ hustleId, applicant, onBack, onClose, onViewProfile }) {
   const [flow, setFlow] = useState('idle')
   const [messageModalOpen, setMessageModalOpen] = useState(false)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
+  const [payJobId, setPayJobId] = useState(null)
+  const jobQuote = usePaymentQuote({ kind: 'jobs', id: payJobId, enabled: showPaymentModal })
   const { toastError, toastSuccess, toastInfo } = useUIStore()
   const { mutate: decideApplication, isPending: decidingApplication } = useDecideApplication()
   const initializePayment = useInitializeJobPayment()
@@ -88,63 +92,7 @@ export function ApplicantDetailView({ hustleId, applicant, onBack, onClose, onVi
             return
           }
 
-          // Step 2: Initialize payment for the job
-          void runPaymentFlow({
-            initializePayment: ({ forceNew, callbackUrl }) => initializePayment.mutateAsync({
-              id: jobId,
-              data: {
-                ...(forceNew ? { force_new: true } : {}),
-                ...(callbackUrl ? { callback_url: callbackUrl } : {}),
-              },
-            }),
-            verifyPayment: (reference) => verifyPayment.mutateAsync(reference),
-            sessionType: PAYMENT_SESSION_TYPES.hustle,
-            includeCallbackUrl: true,
-            allowRedirectFallback: true,
-            recoverInlineErrorWithVerification: true,
-            sessionData: ({ reference, paymentData }) => ({
-              reference,
-              jobId,
-              hustleId,
-              applicationId: applicant.id,
-              paymentId: paymentData?.payment_id ?? paymentData?.id ?? null,
-            }),
-            returnUrl: `${window.location.origin}/my-hustles?tab=pending`,
-            onAlreadyPaid: async () => {
-              toastSuccess('Payment already completed.')
-              setShowPaymentModal(false)
-              setFlow('payment_success')
-            },
-            onPaymentSuccess: async ({ status }) => {
-              if (isCompletedPaymentStatus(status)) {
-                toastSuccess('Payment verified! The hustler can now begin work.')
-                setShowPaymentModal(false)
-                setFlow('payment_success')
-                return
-              }
-
-              toastError(`Payment status: ${status}. Please contact support if needed.`)
-              setShowPaymentModal(false)
-            },
-            onPaymentStatusMismatch: async ({ status }) => {
-              toastError(`Payment status: ${status}. Please contact support if needed.`)
-              setShowPaymentModal(false)
-            },
-            onPaymentCancelled: async () => {
-              toastInfo('Payment was not completed. Please try making the payment again.')
-              setShowPaymentModal(false)
-            },
-            onPaymentError: async (error) => {
-              toastError(error?.message ?? 'Payment failed.')
-              setShowPaymentModal(false)
-            },
-            onVerificationError: async (error) => {
-              toastError(error?.message ?? 'Payment verification failed.')
-              setShowPaymentModal(false)
-            },
-          }).catch(() => {
-            // Error feedback is handled inside the shared flow callbacks.
-          })
+          setPayJobId(jobId)
         },
         onError: (err) => {
           toastError(err?.message ?? 'Failed to accept application.')
@@ -155,6 +103,68 @@ export function ApplicantDetailView({ hustleId, applicant, onBack, onClose, onVi
   }
 
   const isProcessing = decidingApplication || initializePayment.isPending || verifyPayment.isPending
+
+  const handlePayJob = () => {
+    const jobId = payJobId
+    if (!jobId || isProcessing) return
+    void runPaymentFlow({
+      initializePayment: ({ forceNew, callbackUrl }) => initializePayment.mutateAsync({
+        id: jobId,
+        data: {
+          ...(forceNew ? { force_new: true } : {}),
+          ...(callbackUrl ? { callback_url: callbackUrl } : {}),
+        },
+      }),
+      verifyPayment: (reference) => verifyPayment.mutateAsync(reference),
+      sessionType: PAYMENT_SESSION_TYPES.hustle,
+      includeCallbackUrl: true,
+      allowRedirectFallback: true,
+      recoverInlineErrorWithVerification: true,
+      sessionData: ({ reference, paymentData }) => ({
+        reference,
+        jobId,
+        hustleId,
+        applicationId: applicant.id,
+        paymentId: paymentData?.payment_id ?? paymentData?.id ?? null,
+      }),
+      returnUrl: `${window.location.origin}/my-hustles?tab=pending`,
+      onAlreadyPaid: async () => {
+        toastSuccess('Payment already completed.')
+        setShowPaymentModal(false)
+        setFlow('payment_success')
+      },
+      onPaymentSuccess: async ({ status }) => {
+        if (isCompletedPaymentStatus(status)) {
+          toastSuccess('Payment verified! The hustler can now begin work.')
+          setShowPaymentModal(false)
+          setFlow('payment_success')
+          return
+        }
+
+        toastError(`Payment status: ${status}. Please contact support if needed.`)
+        setShowPaymentModal(false)
+      },
+      onPaymentStatusMismatch: async ({ status }) => {
+        toastError(`Payment status: ${status}. Please contact support if needed.`)
+        setShowPaymentModal(false)
+      },
+      onPaymentCancelled: async () => {
+        toastInfo('Payment was not completed. Please try making the payment again.')
+        setShowPaymentModal(false)
+      },
+      onPaymentError: async (error) => {
+        toastError(error?.message ?? 'Payment failed.')
+        setShowPaymentModal(false)
+      },
+      onVerificationError: async (error) => {
+        toastError(error?.message ?? 'Payment verification failed.')
+        setShowPaymentModal(false)
+      },
+    }).catch(() => {
+      // Error feedback is handled inside the shared flow callbacks.
+    })
+  }
+
 
   return (
     <>
@@ -310,9 +320,25 @@ export function ApplicantDetailView({ hustleId, applicant, onBack, onClose, onVi
                 <h3 className="text-[18px] font-bold text-text-1 text-center mb-2">
                   Payment Required
                 </h3>
-                <p className="text-[14px] text-text-3 text-center mb-6 leading-relaxed">
+                {payJobId ? (
+                  <div className="mb-6 space-y-4">
+                    <PromoSection promotion={jobQuote.data?.promotion} pricing={jobQuote.data?.pricing} className="text-text-1" />
+                    <div className="rounded-2xl border border-border p-4" aria-live="polite">
+                      {jobQuote.data?.pricing ? <PricingRows pricing={jobQuote.data.pricing} /> : jobQuote.isFetching ? (
+                        <div className="space-y-4">{[0, 1, 2].map((row) => <div key={row} className="h-5 animate-pulse rounded bg-mist" />)}</div>
+                      ) : (
+                        <div role="alert" className="flex items-center justify-between gap-3 text-[14px] text-error">
+                          <span>{jobQuote.error?.message || 'We could not load the price.'}</span>
+                          <button type="button" onClick={() => jobQuote.refetch()} className="h-11 shrink-0 cursor-pointer border-none bg-transparent px-2 font-semibold text-primary underline underline-offset-4 dark:text-primary-light">Try again</button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-[14px] text-text-3 text-center mb-6 leading-relaxed">
                   You will be redirected to Paystack to complete payment of <span className="font-bold text-text-1">{formatMoney(applicant.totalCost, applicant.currencyCode)}</span>. The hustler can only begin work after payment is verified.
                 </p>
+                )}
                 <div className="flex gap-3">
                   <Button
                     variant="outline"
@@ -324,11 +350,11 @@ export function ApplicantDetailView({ hustleId, applicant, onBack, onClose, onVi
                   </Button>
                   <Button
                     variant="solid"
-                    onClick={handleConfirmAccept}
-                    disabled={isProcessing}
+                    onClick={payJobId ? handlePayJob : handleConfirmAccept}
+                    disabled={isProcessing || (payJobId && !jobQuote.data?.pricing)}
                     className="flex-1 h-11 text-[14px] font-bold rounded-full"
                   >
-                    {isProcessing ? 'Processing...' : 'Proceed to Payment'}
+                    {isProcessing ? 'Processing...' : payJobId && jobQuote.data?.pricing ? `Pay ${formatMoney(jobQuote.data.pricing.total_amount, jobQuote.data.pricing.currency_code)}` : 'Proceed to Payment'}
                   </Button>
                 </div>
               </div>

@@ -4,6 +4,8 @@ import DiscoveRoles from './components/DiscoverRoles';
 import HowItWorks from "./components/HowItWorks";
 import CandidateSuccessStories from "./components/CandidateSuccessStories";
 import JobOpeningsCTA from "./components/JobOpeningsCTA";
+import AppDownloadSection from "./components/AppDownloadSection";
+import FAQSection from "./components/FAQSection";
 import { HomePageFooter } from './components/HomePageFooter';
 import { logAuthDebug } from '../../features/auth/authDebug.js';
 
@@ -45,11 +47,15 @@ export default function HustleLanding() {
             {/* ── HOW IT WORKS ──────────────────────────────────── */}
             <HowItWorks />
 
+            <AppDownloadSection />
+
             {/* ── WHY CHOOSE US ─────────────────────────────────── */}
             {/* <WhyChooseUs /> */}
 
             {/* ── TESTIMONIALS ──────────────────────────────────── */}
             <CandidateSuccessStories />
+
+            <FAQSection />
 
             {/* ── CTA ───────────────────────────────────────────── */}
             <JobOpeningsCTA />

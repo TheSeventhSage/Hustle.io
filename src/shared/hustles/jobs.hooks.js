@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { jobsService } from './jobs.service.js'
 import useUIStore from '../store/ui.store.js'
 import { queryKeys } from '../../services/query-keys.js'
+import { storage } from '../../services/storage.js'
+import { getErrorReference, getVerifyOutcome } from '../../features/booking/bookingCheckout.js'
 
 function withCollectionMeta(items = [], response) {
     return Object.assign(items, {
@@ -45,7 +47,13 @@ export function useInitializeJobPayment() {
 
     return useMutation({
         mutationFn: (vars) => jobsService.initializePayment(vars?.id ?? vars, vars?.data ?? vars?.payload ?? {}),
-        onError(err) {
+        onError(err, vars) {
+            const reference = getErrorReference(err)
+            if (reference) {
+                storage.payments.setSession('hustle', { reference, jobId: vars?.id ?? vars, timestamp: Date.now() })
+                window.location.assign(`/my-hustles?tab=pending&reference=${encodeURIComponent(reference)}`)
+                return
+            }
             toastError(err?.message ?? 'Failed to initialize payment.')
         },
     })
@@ -57,7 +65,7 @@ export function useInitializeJobPayment() {
  */
 export function useVerifyJobPayment() {
     const queryClient = useQueryClient()
-    const { toastSuccess, toastError } = useUIStore()
+    const { toastSuccess, toastError, toastInfo } = useUIStore()
 
     return useMutation({
         mutationFn: (reference) => jobsService.verifyPayment(reference),
@@ -67,7 +75,8 @@ export function useVerifyJobPayment() {
             toastSuccess('Payment verified successfully!')
         },
         onError(err) {
-            toastError(err?.message ?? 'Payment verification failed.')
+            if (getVerifyOutcome(err) === 'pending') toastInfo("Payment being checked. Don't pay again.")
+            else toastError(err?.message ?? 'Payment verification failed.')
         },
     })
 }

@@ -51,7 +51,8 @@ export function BookingDetailPanel({ booking }) {
                 initializePayment: ({ forceNew, callbackUrl }) => initializePaymentMutation.mutateAsync({
                     id: booking.id,
                     data: {
-                        ...(forceNew ? { force_new: true } : {}),
+                        insurance_selected: Number(booking?.insurance_amount) > 0,
+                        force_new: Boolean(forceNew),
                         ...(callbackUrl ? { callback_url: callbackUrl } : {}),
                     },
                 }),

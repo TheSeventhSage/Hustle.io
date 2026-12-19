@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { X, ArrowLeft, Info, CheckCircle, Clock, ShieldCheck, MapPin, Star, UserCircle2, Zap } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -11,6 +11,9 @@ import { queryKeys } from '../../../services/query-keys.js'
 import { hustlesService } from '../hustles.service.js'
 import { unwrapItems } from '../../../shared/lib/api/response.js'
 import { calculateSelectedSlotDurationMinutes } from '../../../shared/utils/availabilitySlots.js'
+import { formatSlotDateTime, getBrowserTimezone } from '../../customer-booking/customerBooking.utils.js'
+import { CheckoutStep } from '../../booking/components/CheckoutStep.jsx'
+import { usePaymentQuote } from '../../booking/bookingCheckout.js'
 import {
   useCreateDirectBooking,
   useDirectBookingPayment,
@@ -68,11 +71,13 @@ export function BookHustlerPanel({ isOpen, onClose, onBack, hustler, hustlerProf
   const [step, setStep] = useState(1)
   const [formData, setFormData] = useState(INITIAL_FORM)
   const [startTimePickerOpen, setStartTimePickerOpen] = useState(false)
-  const [paymentMode, setPaymentMode] = useState('direct') // 'request' | 'direct' — toggle hidden, direct only for now
+  const [paymentMode] = useState('direct') // 'request' | 'direct' — toggle hidden, direct only for now
+  const [checkoutPayload, setCheckoutPayload] = useState(null)
+  const createdBookingIdRef = useRef(null)
   const { toastError } = useUIStore()
   const queryClient = useQueryClient()
 
-  const { mutate: createDirectBooking, isPending: isDirectPending } = useCreateDirectBooking()
+  const { mutateAsync: createDirectBooking, isPending: isDirectPending } = useCreateDirectBooking()
   const { run: runPayment, isPending: isPaymentPending } = useDirectBookingPayment()
 
   const { data: citiesData } = useQuery({
@@ -138,6 +143,13 @@ export function BookHustlerPanel({ isOpen, onClose, onBack, hustler, hustlerProf
   const calculatedDuration = useMemo(() => {
     return calculateSelectedSlotDurationMinutes(formData.selectedSlots)
   }, [formData.selectedSlots])
+
+  const [checkoutBookingId, setCheckoutBookingId] = useState(null)
+  const quoteQuery = usePaymentQuote({
+    id: checkoutBookingId,
+    insuranceSelected: formData.insurance_enabled,
+    enabled: isOpen && step === 2,
+  })
 
   const { mutate: createBooking, isPending } = useMutation({
     mutationFn: async (payload) => {
@@ -207,22 +219,48 @@ export function BookHustlerPanel({ isOpen, onClose, onBack, hustler, hustlerProf
     }
 
     if (paymentMode === 'direct') {
-      createDirectBooking(payload, {
-        onSuccess: async (res) => {
-          const bookingId = getDirectBookingId(res)
-          await runPayment({ bookingId })
-        },
-      })
+      void startCheckout(payload)
     } else {
       createBooking(payload)
     }
   }
 
+  const startCheckout = async (payload) => {
+    if (isDirectPending) return
+    const payloadKey = JSON.stringify(payload)
+    try {
+      if (!createdBookingIdRef.current || createdBookingIdRef.current.key !== payloadKey) {
+        const response = await createDirectBooking(payload)
+        createdBookingIdRef.current = { id: getDirectBookingId(response), key: payloadKey }
+      }
+      setCheckoutPayload(payload)
+      setCheckoutBookingId(createdBookingIdRef.current.id)
+      setStep(2)
+    } catch {
+      // The booking hook already shows errors.
+    }
+  }
+
+  const handlePay = async () => {
+    if (isPaymentPending || !checkoutBookingId || !quoteQuery.data) return
+    try {
+      await runPayment({
+        bookingId: checkoutBookingId,
+        insuranceSelected: Boolean(quoteQuery.data.pricing?.insurance_fee?.selected),
+        extraSessionData: { providerName: providerName || null },
+      })
+    } catch {
+      // The payment hook already shows errors.
+    }
+  }
+
   const handleClose = () => {
     setStep(1)
+    setCheckoutPayload(null)
+    createdBookingIdRef.current = null
+    setCheckoutBookingId(null)
     setFormData(INITIAL_FORM)
     setStartTimePickerOpen(false)
-    setPaymentMode('request')
     onClose()
   }
 
@@ -234,6 +272,9 @@ export function BookHustlerPanel({ isOpen, onClose, onBack, hustler, hustlerProf
   }
 
   const isAnyPending = isPending || isDirectPending || isPaymentPending
+  const providerName = hustlerProfile?.name || hustler?.name || [rawService?.first_name, rawService?.last_name].filter(Boolean).join(' ')
+  const cityName = cities.find((city) => String(city.id) === String(formData.city_id))?.name
+  const locationText = formData.service_location_text.trim()
 
   const requiresSchedule = formData.booking_mode === 'scheduled'
   const isFormValid = Boolean(
@@ -278,7 +319,7 @@ export function BookHustlerPanel({ isOpen, onClose, onBack, hustler, hustlerProf
                   </button>
                 )}
                 <h2 className="text-[17px] font-bold text-text-1">
-                  {step === 3 ? 'Request sent' : 'Book hustler'}
+                  {step === 3 ? 'Request sent' : step === 2 ? 'Book service' : 'Book hustler'}
                 </h2>
               </div>
               <button
@@ -291,7 +332,7 @@ export function BookHustlerPanel({ isOpen, onClose, onBack, hustler, hustlerProf
             </div>
 
             <div className="flex-1 overflow-y-auto overscroll-contain relative">
-              {(step === 1 || isAnyPending) && step !== 3 && (
+              {step === 1 && (
                 <form onSubmit={handleSubmit} className="p-5 sm:p-7 space-y-5">
                   {/* Payment mode toggle — hidden while direct booking is the only flow.
                       Re-enable by rendering this block when the request flow is needed. */}
@@ -563,9 +604,31 @@ export function BookHustlerPanel({ isOpen, onClose, onBack, hustler, hustlerProf
                   </div>
 
                   <Button type="submit" variant="solid" className="w-full" isPending={isAnyPending} disabled={!isFormValid || isAnyPending}>
-                    {paymentMode === 'direct' ? 'Book & Pay Now' : 'Request Booking'}
+                    {paymentMode === 'direct' ? 'Continue to payment' : 'Request Booking'}
                   </Button>
                 </form>
+              )}
+
+              {step === 2 && (
+                <CheckoutStep
+                  booking={{
+                    title: rawService?.title || hustler?.title || 'Service',
+                    when: formData.booking_mode === 'come_now'
+                      ? `Today · ${formatSlotDateTime(new Date(`${getLocalDateString()}T${formData.start_time}:00`), getBrowserTimezone()).split(' · ')[1]}`
+                      : formatSlotDateTime(formData.selectedSlots[0]?.display_start || formData.selectedSlots[0]?.start, getBrowserTimezone()),
+                    durationMinutes: checkoutPayload?.expected_duration_minutes,
+                    location: cityName && !locationText.toLowerCase().includes(cityName.toLowerCase()) ? `${locationText}, ${cityName}` : locationText,
+                  }}
+                  provider={{ name: providerName, rating: hustlerProfile?.stats?.rating }}
+                  pricing={quoteQuery.data?.pricing ?? null}
+                  promotion={quoteQuery.data?.promotion ?? null}
+                  isPricingLoading={quoteQuery.isFetching}
+                  pricingError={quoteQuery.error?.message}
+                  onRetry={quoteQuery.refetch}
+                  isPending={isAnyPending}
+                  onEdit={() => setStep(1)}
+                  onPay={handlePay}
+                />
               )}
 
               {isAnyPending && (

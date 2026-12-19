@@ -120,7 +120,8 @@ export default function ClientBookingDetailModal({ bookingId, isOpen, onClose })
                 initializePayment: ({ forceNew, callbackUrl }) => initializePayment.mutateAsync({
                     id: bookingId,
                     data: {
-                        ...(forceNew ? { force_new: true } : {}),
+                        insurance_selected: Number(booking?.insurance_amount) > 0,
+                        force_new: Boolean(forceNew),
                         ...(callbackUrl ? { callback_url: callbackUrl } : {}),
                     },
                 }),

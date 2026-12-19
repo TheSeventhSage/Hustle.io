@@ -24,8 +24,10 @@ dist-ssr
 *.sw?
 *.kiro/*
 *.env
+*.claude
+*.vscode
 
-docs_new
+docs
 tests
 uirevamp
 dist

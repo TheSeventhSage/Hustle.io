@@ -35,6 +35,7 @@ import { ServiceStep } from '../components/ServiceStep.jsx'
 import { ScheduleStep } from '../components/ScheduleStep.jsx'
 import { LocationStep } from '../components/LocationStep.jsx'
 import { ReviewStep } from '../components/ReviewStep.jsx'
+import { usePaymentQuote } from '../../booking/bookingCheckout.js'
 
 const stepIndex = (key) => BOOKING_STEPS.findIndex((step) => step.key === key)
 
@@ -81,6 +82,13 @@ function BookingFlow({ serviceId, resume }) {
   const payload = useMemo(() => buildBookingPayload(draft), [draft])
   const quoteQuery = useBookingQuote(payload, { enabled: draft.step === 'review' })
 
+  const [checkoutBookingId, setCheckoutBookingId] = useState(null)
+  const checkoutQuery = usePaymentQuote({
+    id: checkoutBookingId,
+    insuranceSelected: draft.insurance_selected,
+    enabled: draft.step === 'review',
+  })
+
   const serviceTitle = serviceItem?.title ?? profile?.services?.find((s) => String(s.id) === String(serviceId))?.title ?? 'Service'
   const providerName = provider?.name ?? [serviceItem?.first_name, serviceItem?.last_name].filter(Boolean).join(' ')
   const cityName = draft.city_name
@@ -90,6 +98,7 @@ function BookingFlow({ serviceId, resume }) {
   const updateDraft = (patch) => setDraft((current) => ({ ...current, ...patch }))
   const goTo = (step) => {
     setActionError(null)
+    setCheckoutBookingId(null)
     updateDraft({ step })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -136,16 +145,14 @@ function BookingFlow({ serviceId, resume }) {
     }
   }
 
-  // Signed-in client: create the booking and go straight to payment. The
-  // hooks toast their own errors; Paystack's return is handled where it already is.
+  // Signed-in client: create the booking, then show the server's checkout quote.
   const handleSubmit = async () => {
     if (createBookingMutation.isPending || isPaymentPending) return
     setActionError(null)
 
-    let bookingId
     try {
       const response = await createBookingMutation.mutateAsync(buildDirectBookingPayload(draft, quoteQuery.data?.pricing))
-      bookingId = getDirectBookingId(response)
+      setCheckoutBookingId(getDirectBookingId(response))
     } catch (error) {
       if (getErrorStatus(error) === 409) {
         setDraft((current) => ({ ...current, slot_start: null, scheduled_start_at: null, step: 'schedule' }))
@@ -157,8 +164,16 @@ function BookingFlow({ serviceId, resume }) {
 
     // The booking now exists — never let the draft create a second one.
     clearBookingDraft()
+  }
+
+  const handlePay = async () => {
+    if (isPaymentPending || !checkoutBookingId || !checkoutQuery.data) return
     try {
-      await runPayment({ bookingId })
+      await runPayment({
+        bookingId: checkoutBookingId,
+        insuranceSelected: Boolean(checkoutQuery.data.pricing?.insurance_fee?.selected),
+        extraSessionData: { providerName: providerName || null },
+      })
     } catch {
       // Unpaid bookings can be paid from My Hustles.
       navigate('/my-hustles', { replace: true })
@@ -179,11 +194,12 @@ function BookingFlow({ serviceId, resume }) {
 
   const furthest = getFurthestStep(draft)
   const currentIndex = stepIndex(draft.step)
+  const activeQuote = checkoutBookingId ? checkoutQuery : quoteQuery
   const quote = {
-    data: quoteQuery.data,
-    isFetching: quoteQuery.isFetching,
-    error: quoteQuery.error ? getBookingErrorMessage(quoteQuery.error, 'We could not calculate the price.') : null,
-    refetch: quoteQuery.refetch,
+    data: activeQuote.data,
+    isFetching: activeQuote.isFetching,
+    error: activeQuote.error ? getBookingErrorMessage(activeQuote.error, 'We could not calculate the price.') : null,
+    refetch: activeQuote.refetch,
   }
   const viewer = {
     isAuthenticated,
@@ -258,6 +274,7 @@ function BookingFlow({ serviceId, resume }) {
               providerName={providerName}
               cityName={cityName}
               quote={quote}
+              isCheckout={Boolean(checkoutBookingId)}
               viewer={viewer}
               actionError={actionError}
               isPreparing={prepareMutation.isPending}
@@ -266,6 +283,7 @@ function BookingFlow({ serviceId, resume }) {
               onBack={() => goTo('location')}
               onAuth={handleAuth}
               onSubmit={handleSubmit}
+              onPay={handlePay}
             />
           )}
         </div>
@@ -277,7 +295,7 @@ function BookingFlow({ serviceId, resume }) {
             serviceTitle={serviceItem || profile ? serviceTitle : null}
             draft={draft}
             cityName={cityName}
-            pricing={draft.step === 'review' ? quoteQuery.data?.pricing : null}
+            pricing={draft.step === 'review' ? quote.data?.pricing ?? null : null}
           />
         </aside>
       </div>

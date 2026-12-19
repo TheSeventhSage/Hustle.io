@@ -1,5 +1,6 @@
 import { formatMoney } from '../customerBooking.utils.js'
 import { InlineError, SkeletonBlock } from './BookingUI.jsx'
+import { getDiscount } from '../../promo/index.js'
 
 function Row({ label, value, strong = false }) {
   return (
@@ -33,6 +34,7 @@ export function PriceBreakdown({ pricing, isLoading, error, onRetry, priceNote }
   const currency = pricing.currency_code
   const platform = pricing.platform_fee ?? {}
   const insurance = pricing.insurance_fee ?? {}
+  const discount = getDiscount(pricing)
 
   return (
     <div>
@@ -47,6 +49,7 @@ export function PriceBreakdown({ pricing, isLoading, error, onRetry, priceNote }
           value={formatMoney(insurance.amount ?? 0, currency)}
         />
       )}
+      {discount && <Row label={<span className="first-letter:uppercase inline-block">{discount.label}</span>} value={`− ${formatMoney(discount.amount, currency)}`} />}
       <div className="-mx-2 mt-2 rounded-[10px] bg-[#efffee] px-2 py-0.5">
         <Row label="Total" value={formatMoney(pricing.total_amount, currency)} strong />
       </div>

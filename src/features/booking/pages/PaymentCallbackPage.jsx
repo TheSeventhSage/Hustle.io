@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { CheckCircle, XCircle, Loader2 } from 'lucide-react'
+import { getVerifyOutcome } from '../bookingCheckout.js'
 import { bookingService } from '../booking.service.js'
 import { Button } from '../../../shared/components/Button.jsx'
 import {
@@ -51,9 +52,9 @@ export default function PaymentCallbackPage() {
         storage.payments.clearSession('booking')
         cleanupPaymentSearchParams(searchParams, setSearchParams)
         setPhase('error')
-        setErrorMessage(
-          err?.message ?? `Verification failed. Please contact support with reference: ${reference}`
-        )
+        setErrorMessage(getVerifyOutcome(err) === 'pending'
+          ? `Your payment is still being checked. Don't pay again. Check My Hustles shortly. Ref: ${reference}`
+          : err?.message ?? `Verification failed. Please contact support with reference: ${reference}`)
       })
   }, []) // intentional empty deps — runs once on mount
 

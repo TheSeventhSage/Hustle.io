@@ -112,6 +112,14 @@
   max-width: 380px;
 }
 
+.footer-store-links {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 220px;
+  margin-top: 8px;
+}
+
 .footer-contact-info {
   display: flex;
   flex-direction: column;

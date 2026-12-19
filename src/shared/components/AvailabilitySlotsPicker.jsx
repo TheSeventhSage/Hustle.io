@@ -9,6 +9,10 @@ import {
     sortSlotsByStart,
 } from '../utils/availabilitySlots.js'
 
+function toLocalDateKey(date) {
+    return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, '0')).join('-')
+}
+
 /**
  * AvailabilitySlotsPicker
  * Shows artisan's available time slots for a service
@@ -27,8 +31,8 @@ export function AvailabilitySlotsPicker({ serviceId, selectedSlots = [], onSelec
         end.setDate(end.getDate() + 6)
 
         return {
-            start_date: start.toISOString().split('T')[0],
-            end_date: end.toISOString().split('T')[0],
+            start_date: toLocalDateKey(start),
+            end_date: toLocalDateKey(end),
             timezone_name: timezone,
             slot_minutes: 60,
         }
@@ -41,7 +45,7 @@ export function AvailabilitySlotsPicker({ serviceId, selectedSlots = [], onSelec
     const slotsByDate = useMemo(() => {
         const grouped = {}
         slots.forEach((slot) => {
-            const date = getSlotStartValue(slot)?.split('T')[0]
+            const date = toLocalDateKey(new Date(getSlotStartValue(slot)))
             if (!grouped[date]) {
                 grouped[date] = []
             }
@@ -70,8 +74,8 @@ export function AvailabilitySlotsPicker({ serviceId, selectedSlots = [], onSelec
     const [selectedDate, setSelectedDate] = useState(weekDates[0])
 
     useEffect(() => {
-        const visibleDateKeys = weekDates.map((date) => date.toISOString().split('T')[0])
-        const currentSelectedKey = selectedDate.toISOString().split('T')[0]
+        const visibleDateKeys = weekDates.map((date) => toLocalDateKey(date))
+        const currentSelectedKey = toLocalDateKey(selectedDate)
 
         if (!visibleDateKeys.includes(currentSelectedKey)) {
             setSelectedDate(weekDates[0])
@@ -127,7 +131,7 @@ export function AvailabilitySlotsPicker({ serviceId, selectedSlots = [], onSelec
         return calculateSelectedSlotDurationMinutes(selectedSlots)
     }, [selectedSlots])
 
-    const selectedDateKey = selectedDate.toISOString().split('T')[0]
+    const selectedDateKey = toLocalDateKey(selectedDate)
     const availableSlots = slotsByDate[selectedDateKey] || []
     const orderedSelectedSlots = useMemo(() => sortSlotsByStart(selectedSlots), [selectedSlots])
     const selectedRangeEnd = orderedSelectedSlots.length > 1
@@ -165,9 +169,9 @@ export function AvailabilitySlotsPicker({ serviceId, selectedSlots = [], onSelec
             {/* Date Selector */}
             <div className="grid grid-cols-7 gap-2">
                 {weekDates.map((date) => {
-                    const dateKey = date.toISOString().split('T')[0]
+                    const dateKey = toLocalDateKey(date)
                     const hasSlots = slotsByDate[dateKey]?.length > 0
-                    const isSelected = selectedDate.toISOString().split('T')[0] === dateKey
+                    const isSelected = toLocalDateKey(selectedDate) === dateKey
                     const isToday = new Date().toDateString() === date.toDateString()
 
                     return (

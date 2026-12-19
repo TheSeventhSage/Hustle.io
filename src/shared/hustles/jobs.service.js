@@ -1,4 +1,5 @@
 import { apiClient } from '../../services/api.client.js'
+import { toCheckoutError } from '../../features/booking/bookingCheckout.js'
 
 /**
  * jobs.service.js
@@ -47,6 +48,7 @@ export const jobsService = {
             body: data,
         })
 
+        if (response?.error) throw toCheckoutError(response, 'Failed to initialize payment.')
         return response
     },
 
@@ -61,6 +63,7 @@ export const jobsService = {
             body: {},
         })
 
+        if (response?.error) throw toCheckoutError(response, 'Payment verification failed.')
         return response
     },
 

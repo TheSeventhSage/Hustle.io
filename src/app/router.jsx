@@ -4,6 +4,7 @@ import AppShell from './AppShell.jsx'
 import AuthLayout from '../shared/layouts/AuthLayout.jsx'
 import ProtectedRoute from './ProtectedRoute.jsx'
 import ErrorBoundaryPage from '../shared/components/ErrorBoundaryPage.jsx'
+import { IS_PREVIEW } from '../shared/lib/preview.js'
 
 const withSuspense = (element) => <Suspense fallback={null}>{element}</Suspense>
 
@@ -13,6 +14,7 @@ const ForgotPasswordPage = lazy(() => import('../features/auth/pages/ForgotPassw
 const ResetPasswordPage = lazy(() => import('../features/auth/pages/ResetPasswordPage.jsx'))
 const VerifyEmailPage = lazy(() => import('../features/auth/pages/VerifyEmailPage.jsx'))
 const GoogleAuthCallbackPage = lazy(() => import('../features/auth/pages/GoogleAuthCallbackPage.jsx'))
+const ReferralLandingPage = lazy(() => import('../features/referrals/pages/ReferralLandingPage.jsx'))
 
 const HomePage = lazy(() => import('../pages/public/Home.jsx'))
 const AboutPage = lazy(() => import('../pages/public/AboutUsPage.jsx'))
@@ -21,6 +23,9 @@ const ServiceDetailsPage = lazy(() => import('../pages/public/JobDetailsPage.jsx
 const ContactPage = lazy(() => import('../pages/public/ContactPage.jsx'))
 const SearchResultsPage = lazy(() => import('../shared/components/SearchResultsPage.jsx'))
 const LegalPage = lazy(() => import('../pages/public/LegalPage.jsx'))
+const FaqPage = lazy(() => import('../pages/public/FaqPage.jsx'))
+const BlogPage = lazy(() => import('../pages/public/BlogPage.jsx'))
+const BlogArticlePage = lazy(() => import('../pages/public/BlogArticlePage.jsx'))
 const BookServicePage = lazy(() => import('../features/customer-booking/pages/BookServicePage.jsx'))
 
 const FeedPage = lazy(() => import('../features/hustles/pages/FeedPage.jsx'))
@@ -35,6 +40,25 @@ const WalletPage = lazy(() => import('../features/wallet/pages/WalletPage.jsx'))
 const MessagesPage = lazy(() => import('../features/messages/pages/MessagesPage.jsx'))
 const SettingsPage = lazy(() => import('../features/settings/pages/SettingsPage.jsx'))
 const HustlerMyHustlesPage = lazy(() => import('../features/hustler/pages/HustlerMyHustlesPage.jsx'))
+const ReferEarnPage = lazy(() => import('../features/referrals/pages/ReferEarnPage.jsx'))
+const YourReferralsPage = lazy(() => import('../features/referrals/pages/YourReferralsPage.jsx'))
+const PayoutHistoryPage = lazy(() => import('../features/referrals/pages/PayoutHistoryPage.jsx'))
+const FieldAgentPage = lazy(() => import('../features/field-agent/pages/FieldAgentPage.jsx'))
+const YourSignUpsPage = lazy(() => import('../features/field-agent/pages/YourSignUpsPage.jsx'))
+
+const ALL_ROLES = ['artisan', 'client', 'company']
+
+const protectedPage = (path, element) => ({
+  path,
+  element: <ProtectedRoute allowedRoles={ALL_ROLES}>{withSuspense(element)}</ProtectedRoute>,
+})
+
+const PREVIEW_ROUTES = IS_PREVIEW ? [
+  protectedPage('/refer/payouts', <PayoutHistoryPage />),
+  protectedPage('/field-agent', <FieldAgentPage />),
+  protectedPage('/field-agent/sign-ups', <YourSignUpsPage />),
+  protectedPage('/field-agent/payouts', <PayoutHistoryPage scope="agent" />),
+] : []
 
 export const router = createBrowserRouter([
   {
@@ -75,6 +99,11 @@ export const router = createBrowserRouter([
   {
     path: '/auth/callback',
     element: withSuspense(<GoogleAuthCallbackPage />),
+    errorElement: <ErrorBoundaryPage />,
+  },
+  {
+    path: '/r/:code',
+    element: withSuspense(<ReferralLandingPage />),
     errorElement: <ErrorBoundaryPage />,
   },
   {
@@ -120,7 +149,17 @@ export const router = createBrowserRouter([
   },
   {
     path: '/faq',
-    element: withSuspense(<LegalPage />),
+    element: withSuspense(<FaqPage />),
+    errorElement: <ErrorBoundaryPage />,
+  },
+  {
+    path: '/blog',
+    element: withSuspense(<BlogPage />),
+    errorElement: <ErrorBoundaryPage />,
+  },
+  {
+    path: '/blog/:slug',
+    element: withSuspense(<BlogArticlePage />),
     errorElement: <ErrorBoundaryPage />,
   },
   {
@@ -229,11 +268,14 @@ export const router = createBrowserRouter([
       {
         path: '/settings',
         element: (
-          <ProtectedRoute allowedRoles={['artisan', 'client']}>
+          <ProtectedRoute allowedRoles={['artisan', 'client', 'company']}>
             {withSuspense(<SettingsPage />)}
           </ProtectedRoute>
         ),
       },
+      protectedPage('/refer', <ReferEarnPage />),
+      protectedPage('/refer/people', <YourReferralsPage />),
+      ...PREVIEW_ROUTES,
     ],
   },
   {

@@ -3,6 +3,7 @@ import { storage } from '../../services/storage.js'
 import { logAuthDebug } from './authDebug.js'
 import { normalizeAccountRole } from './authRole.js'
 import { mergeStoredUser } from './authUser.js'
+import { clearPendingReferral, getReferralToken } from '../referrals/referral.storage.js'
 
 /**
  * auth.service.js
@@ -81,6 +82,11 @@ function mapAccountToUser(account = {}) {
   })
 }
 
+function withReferralToken(data = {}) {
+  const referralToken = data.referral_token ?? getReferralToken()
+  return referralToken ? { ...data, referral_token: referralToken } : data
+}
+
 function extractAccountPayload(data = {}) {
   if (data?.account) return data.account
   if (data?.user) return data.user
@@ -147,8 +153,10 @@ export const authService = {
     try {
       const result = await requestJson('/auth/register', {
         method: 'POST',
-        body: data,
+        body: withReferralToken(data),
       })
+
+      clearPendingReferral()
 
       // API returns: { success: true, message: "...", data: {...} }
       return {
@@ -181,7 +189,9 @@ export const authService = {
         hasToken: Boolean(result?.data?.access_token ?? result?.data?.token),
       })
 
-      return extractAuthSession(result)
+      const session = extractAuthSession(result)
+      clearPendingReferral()
+      return session
     } catch (error) {
       console.error('signIn error:', error)
       logAuthDebug('authService.signIn.error', {
@@ -230,6 +240,15 @@ export const authService = {
    * @param {{ account_type?: string, country_id?: number|string, timezone_name?: string }} params
    */
   async getGoogleAuthUrl(params = {}) {
+    const referralToken = getReferralToken()
+
+    if (referralToken) {
+      return requestJson('/auth/google/url', {
+        method: 'POST',
+        body: { ...params, referral_token: referralToken },
+      })
+    }
+
     return requestJson('/auth/google/url', {
       method: 'GET',
       params,
@@ -249,7 +268,9 @@ export const authService = {
       },
     })
 
-    return extractAuthSession(result)
+    const session = extractAuthSession(result)
+    clearPendingReferral()
+    return session
   },
 
   /**

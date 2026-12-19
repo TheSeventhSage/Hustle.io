@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight, Facebook, Linkedin, Mail, MapPin, Phone, Twitter as XIcon } from 'lucide-react'
 import { HustleLogo } from '../../../shared/components/HustleLogo.jsx'
+import { StoreLink } from './StoreLink.jsx'
 import '../css/HomePageFooter.css'
 
 const FOOTER_COLUMNS = [
@@ -10,6 +11,7 @@ const FOOTER_COLUMNS = [
             { label: 'Find Professionals', path: '/services' },
             { label: 'How it Works', path: '/about' },
             { label: 'Become a Hustler', path: '/post-job' },
+            { label: 'Blog', path: '/blog' },
             { label: 'Contact', path: '/contact' }
         ],
     },

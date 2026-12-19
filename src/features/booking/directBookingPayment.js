@@ -20,7 +20,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../services/api.client.js'
 import { storage } from '../../services/storage.js'
 import useUIStore from '../../shared/store/ui.store.js'
-import { bookingService } from './booking.service.js'
+import { checkoutService, createIdempotencyKey, getErrorReference, getVerifyOutcome, toCheckoutError } from './bookingCheckout.js'
 import {
   getPaymentPayload,
   getPaymentStatus,
@@ -83,8 +83,11 @@ export function getDirectBookingId(response) {
  */
 export async function runDirectPaymentRedirect({
   bookingId,
+  insuranceSelected = false,
+  forceNew = false,
   extraSessionData = {},
   onAlreadyPaid,
+  onNeedsVerification,
   onError,
 }) {
   if (!bookingId) {
@@ -98,10 +101,19 @@ export async function runDirectPaymentRedirect({
   try {
     initResponse = await apiClient(`/bookings/${bookingId}/payment/initialize`, {
       method: 'POST',
-      body: {},
+      headers: { 'X-Idempotency-Key': createIdempotencyKey(`booking-${bookingId}`) },
+      body: { insurance_selected: Boolean(insuranceSelected), force_new: Boolean(forceNew) },
     })
-    if (initResponse?.error) throw initResponse.error
+    if (initResponse?.error) throw toCheckoutError(initResponse, 'Could not start payment. Please try again.')
   } catch (err) {
+    const stored = storage.payments.getSession('booking')
+    const reference = getErrorReference(err)
+      ?? (err?.status === 422 && String(stored?.bookingId) === String(bookingId) ? stored?.reference : null)
+    if (reference && onNeedsVerification) {
+      storage.payments.setSession('booking', { reference, bookingId, timestamp: Date.now(), needsVerification: true, ...extraSessionData })
+      await onNeedsVerification({ reference, message: err.message })
+      return { kind: 'needs_verification', reference }
+    }
     await onError?.(err)
     throw err
   }
@@ -110,8 +122,8 @@ export async function runDirectPaymentRedirect({
   const status = getPaymentStatus(paymentData)
 
   // ── Guard: backend already shows this as paid ────────────────────────────
-  if (isCompletedPaymentStatus(status)) {
-    const reference = paymentData?.reference ?? null
+  if (paymentData?.already_approved || isCompletedPaymentStatus(status)) {
+    const reference = paymentData?.reference ?? paymentData?.payment?.payment_gateway_reference ?? null
     if (reference) {
       storage.payments.setSession('booking', {
         reference,
@@ -194,19 +206,13 @@ export function useCreateDirectBooking() {
   })
 }
 
+function openPaymentCheck(reference) {
+  window.location.assign(`/my-hustles?reference=${encodeURIComponent(reference)}`)
+}
+
 /**
- * Hook for step 2: initialize payment and redirect to Paystack.
- *
- * Returns { run, isPending }.
- *
- * isPending stays true from when the user clicks Pay until the redirect
- * fires (window.location.href assignment). Once the page unloads the state
- * is discarded — this is intentional. The isPending flag prevents double-clicks
- * during the async initialize call.
- *
- * Usage:
- *   const { run, isPending } = useDirectBookingPayment()
- *   await run({ bookingId: 123 })
+ * Initializes payment for an existing booking and redirects to Paystack.
+ * Known references from already-paid or uncertain attempts go to verification.
  */
 export function useDirectBookingPayment() {
   const queryClient = useQueryClient()
@@ -214,15 +220,22 @@ export function useDirectBookingPayment() {
   const [isPending, setIsPending] = useState(false)
 
   const run = useCallback(
-    async ({ bookingId, extraSessionData = {} } = {}) => {
+    async ({ bookingId, insuranceSelected = false, forceNew = false, extraSessionData = {} } = {}) => {
       setIsPending(true)
       try {
         return await runDirectPaymentRedirect({
           bookingId,
+          insuranceSelected,
+          forceNew,
           extraSessionData,
-          async onAlreadyPaid() {
+          async onAlreadyPaid({ paymentData }) {
             queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY })
-            toastInfo('This booking has already been paid.')
+            const reference = paymentData?.reference ?? paymentData?.payment?.payment_gateway_reference
+            if (reference) openPaymentCheck(reference)
+            else toastInfo('This booking has already been paid.')
+          },
+          async onNeedsVerification({ reference }) {
+            openPaymentCheck(reference)
           },
           async onError(err) {
             toastError(err?.message ?? 'Could not start payment. Please try again.')
@@ -241,79 +254,65 @@ export function useDirectBookingPayment() {
 // ─── Payment return / verification ────────────────────────────────────────────
 
 /**
- * Drop this hook into whatever page the backend redirects to after Paystack.
- *
- * It runs once on mount, reads ?reference= / ?trxref= from the URL, checks
- * that a booking payment session exists in localStorage (written by
- * runDirectPaymentRedirect before the redirect), then immediately calls
- * POST /payments/{reference}/verify.
- *
- * It is a complete no-op when:
- *   - no reference param is in the URL
- *   - no booking payment session is stored (prevents false triggers)
- *
- * @param {object}   [opts]
- * @param {Function} [opts.onSuccess]  called with { res, reference, bookingId } on verified
- * @param {Function} [opts.onError]    called with the Error on failure
- *
- * @returns {{ phase: 'idle'|'verifying'|'success'|'error', bookingId: number|null, errorMessage: string }}
+ * Runs on the page Paystack returns to. Verifies the stored booking reference.
+ * phase: idle | verifying | success | pending | failed | review | error.
+ * A pending gateway keeps the reference so checkAgain() can verify it again.
  */
 export function useDirectBookingPaymentCallback({ onSuccess, onError } = {}) {
   const [searchParams, setSearchParams] = useSearchParams()
   const queryClient = useQueryClient()
-  const { toastSuccess, toastError } = useUIStore()
+  const { toastSuccess } = useUIStore()
   const [phase, setPhase] = useState('idle')
   const [bookingId, setBookingId] = useState(null)
+  const [reference, setReference] = useState(null)
   const [errorMessage, setErrorMessage] = useState('')
   const hasRun = useRef(false)
 
+  const verify = useCallback((ref, session) => {
+    setPhase('verifying')
+    checkoutService
+      .verify(ref)
+      .then((data) => {
+        queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY })
+        if (String(data?.status ?? data?.payment_status ?? '').toLowerCase() === 'approved') {
+          storage.payments.clearSession('booking')
+          setPhase('success')
+          if (!onSuccess) toastSuccess('Payment confirmed! Your booking is active.')
+          onSuccess?.({ res: data, pricing: data?.pricing ?? null, reference: ref, bookingId: session?.bookingId ?? data?.booking_id ?? null, providerName: session?.providerName ?? null })
+          return
+        }
+        setPhase('pending')
+      })
+      .catch((err) => {
+        const outcome = getVerifyOutcome(err)
+        if (outcome !== 'pending') storage.payments.clearSession('booking')
+        setPhase(outcome)
+        setErrorMessage(err?.message ?? 'We could not check this payment.')
+        onError?.(err)
+      })
+  }, [onSuccess, onError, queryClient, toastSuccess])
+
   useEffect(() => {
-    // Guard: StrictMode double-invoke / re-renders
     if (hasRun.current) return
 
-    const reference = getPaymentReferenceFromSearchParams(searchParams)
-    if (!reference) return
+    const ref = getPaymentReferenceFromSearchParams(searchParams)
+    if (!ref) return
 
-    // Guard: only handle if a direct booking session is stored.
-    // This prevents the hook from accidentally firing on pages that happen to
-    // have a ?reference= param for an unrelated reason.
     const session = storage.payments.getSession('booking')
     if (!session) return
 
     hasRun.current = true
-    setPhase('verifying')
     setBookingId(session.bookingId ?? null)
-
-    bookingService
-      .verifyPayment(reference)
-      .then((res) => {
-        const payStatus = getPaymentStatus(res)
-        storage.payments.clearSession('booking')
-        cleanupPaymentSearchParams(searchParams, setSearchParams)
-        queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY })
-
-        if (isCompletedPaymentStatus(payStatus)) {
-          setPhase('success')
-          toastSuccess('Payment confirmed! Your booking is active.')
-          onSuccess?.({ res, reference, bookingId: session.bookingId ?? null })
-        } else {
-          const msg = `Payment status: "${payStatus}". Contact support with ref: ${reference}`
-          setPhase('error')
-          setErrorMessage(msg)
-          toastError(msg)
-          onError?.(new Error(msg))
-        }
-      })
-      .catch((err) => {
-        storage.payments.clearSession('booking')
-        cleanupPaymentSearchParams(searchParams, setSearchParams)
-        const msg = err?.message ?? `Verification failed. Contact support with ref: ${reference}`
-        setPhase('error')
-        setErrorMessage(msg)
-        toastError(msg)
-        onError?.(err)
-      })
+    setReference(ref)
+    cleanupPaymentSearchParams(searchParams, setSearchParams)
+    verify(ref, session)
   }, []) // intentional — must only fire once on mount
 
-  return { phase, bookingId, errorMessage }
+  const checkAgain = useCallback(() => {
+    if (reference) verify(reference, storage.payments.getSession('booking') ?? { bookingId })
+  }, [reference, bookingId, verify])
+
+  const dismiss = useCallback(() => setPhase('idle'), [])
+
+  return { phase, bookingId, reference, errorMessage, checkAgain, dismiss }
 }

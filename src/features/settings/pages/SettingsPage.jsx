@@ -5,6 +5,7 @@ import {
   ClipboardList,
   Clock3,
   ExternalLink,
+  Gift,
   Settings2,
   ShieldCheck,
   User,
@@ -27,6 +28,9 @@ import { SubscriptionSettings } from '../components/settings/SubscriptionSetting
 import { Toggle } from '../components/settings/SettingsUI'
 import { BUSINESS_DETAILS_SUBS } from '../components/settings/businessDetails.config.js'
 import { FinancialReport } from '../../financial-report/index.js'
+import { ReferralsSection } from '../../referrals/index.js'
+import useAuthStore from '../../auth/auth.store.js'
+import { normalizeAccountRole } from '../../auth/authRole.js'
 import {
   ACCOUNT_MGMT_SUBS,
   ChangePassword,
@@ -45,10 +49,12 @@ const NAV = [
     children: ACCOUNT_MGMT_SUBS,
   },
   { key: 'financial-report', label: 'My Financial Report', Icon: ClipboardList },
+  { key: 'referrals', label: 'Invite friends', Icon: Gift },
   { key: 'others', label: 'Others', Icon: ExternalLink },
 ]
 
 const ARTISAN_ONLY_KEYS = new Set(['available-to-work', 'working-hours', 'my-subscription', 'financial-report'])
+const COMPANY_KEYS = new Set(['referrals'])
 
 function normalizeRoleTokens(role) {
   if (Array.isArray(role)) return role.map((value) => String(value).trim().toLowerCase()).filter(Boolean)
@@ -68,7 +74,9 @@ function getVisibleBusinessSubs(role) {
     : BUSINESS_DETAILS_SUBS.filter((item) => item.key !== 'my-service')
 }
 
-function getVisibleNav(role) {
+function getVisibleNav(role, isCompany) {
+  if (isCompany) return NAV.filter((item) => COMPANY_KEYS.has(item.key))
+
   const visibleBusinessSubs = getVisibleBusinessSubs(role)
   const visibleAccountSubs = ACCOUNT_MGMT_SUBS.filter((item) => (
     item.key !== 'my-subscription' || isArtisanRole(role)
@@ -145,6 +153,7 @@ function ContentPanel({
       }
     case 'financial-report':
       return isArtisan ? <FinancialReport /> : null
+    case 'referrals': return <ReferralsSection />
     case 'others': return <Others />
     default:
       return (
@@ -320,10 +329,11 @@ export default function SettingsPage() {
   const { toastSuccess, toastError } = useUIStore()
   const [searchParams] = useSearchParams()
   const requestedSection = searchParams.get('section')
-  const [activeKey, setActiveKey] = useState('business-details')
+  const isCompany = normalizeAccountRole(useAuthStore((s) => s.user?.role)) === 'company'
+  const [activeKey, setActiveKey] = useState(isCompany ? 'referrals' : 'business-details')
   const [activeSub, setActiveSub] = useState('change-password')
   const [businessSub, setBusinessSub] = useState('contact-details')
-  const [expandedKey, setExpandedKey] = useState('business-details')
+  const [expandedKey, setExpandedKey] = useState(isCompany ? null : 'business-details')
   const [pending, setPending] = useState(buildPendingState)
   const [data, setData] = useState({
     account: null,
@@ -339,7 +349,7 @@ export default function SettingsPage() {
 
   const role = data.account?.account_type || data.account?.role
   const visibleBusinessSubs = useMemo(() => getVisibleBusinessSubs(role), [role])
-  const visibleNav = useMemo(() => getVisibleNav(role), [role])
+  const visibleNav = useMemo(() => getVisibleNav(role, isCompany), [role, isCompany])
   const firstVisibleBusinessSub = visibleBusinessSubs[0]?.key || 'contact-details'
   const firstVisibleNavKey = visibleNav[0]?.key || 'business-details'
   const activeSectionLabel = useMemo(
@@ -395,6 +405,7 @@ export default function SettingsPage() {
   }
 
   useEffect(() => {
+    if (isCompany) return
     loadPageData()
   }, [])
 

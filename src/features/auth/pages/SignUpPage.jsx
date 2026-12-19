@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ChevronLeft, HardHat, Home, Wrench } from 'lucide-react'
 import { useCountries, useGoogleAuthStart, useSignUp } from '../auth.hooks.js'
 import { getDefaultAuthenticatedRoute } from '../authRedirect.js'
@@ -14,6 +14,7 @@ import { Button } from '../../../shared/components/Button.jsx'
 import { HustleLogoText, HustleLogoWhite } from '../../../shared/components/HustleLogo.jsx'
 import useAuthStore from '../auth.store.js'
 import { getPendingBookingResumePath } from '../../customer-booking/customerBooking.draft.js'
+import { ReferralCodeField } from '../../referrals/index.js'
 
 const STEP_LANDING = 'landing'
 const STEP_ROLE = 'role'
@@ -54,6 +55,7 @@ export default function SignUpPage() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const user = useAuthStore((s) => s.user)
   const navigate = useNavigate()
+  const location = useLocation()
   const savedDraft = useMemo(() => loadSignupDraft(), [])
   // A guest who chose "Create an account" at booking review: their booking is
   // saved and they need a customer account, so skip straight to that choice.
@@ -61,7 +63,7 @@ export default function SignUpPage() {
   // Otherwise always begin at the landing step so entering signup (e.g. "Register"
   // from the home page) never jumps mid-flow. Saved field values are still restored
   // below, so a returning user's inputs are preserved as they step forward.
-  const [step, setStep] = useState(hasPendingBooking ? STEP_ROLE : STEP_LANDING)
+  const [step, setStep] = useState(hasPendingBooking || location.state?.startAt === 'role' ? STEP_ROLE : STEP_LANDING)
   const [selectedRole, setSelectedRole] = useState(savedDraft?.selectedRole ?? (hasPendingBooking ? 'client' : null))
 
   const [isLocating, setIsLocating] = useState(false)
@@ -335,7 +337,7 @@ export default function SignUpPage() {
               <select
                 className={[
                   'h-[46px] w-full cursor-pointer appearance-none rounded-[10px] border bg-white px-3.5 text-[14px] text-text-1 outline-none transition-colors dark:bg-transparent',
-                  errors.country_id ? 'border-error' : 'border-[#D1D5DB] focus:border-primary-btn',
+                  errors.country_id ? 'border-error' : 'border-primary-btn focus:border-primary-btn',
                 ].join(' ')}
                 {...register('country_id')}
               >
@@ -366,8 +368,10 @@ export default function SignUpPage() {
               />
             </div>
 
-            <p className="mb-8 text-[13px] leading-relaxed text-text-3">
-              By clicking 'Create my account' you are agreeing to Hustle's{' '}
+            <ReferralCodeField />
+
+            <p className="mb-8 text-center text-[13px] leading-relaxed text-text-3">
+              By clicking 'Create my account' you agree to Hustle's{' '}
               <a href="/terms" className="font-medium text-primary no-underline hover:underline">Terms</a> and{' '}
               <a href="/privacy-policy" className="font-medium text-primary no-underline hover:underline">privacy policy</a>.
             </p>
